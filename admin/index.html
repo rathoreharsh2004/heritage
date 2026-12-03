@@ -136,13 +136,13 @@
     <div class="modal">
       <div class="modal-header">
         <h3 class="modal-title" id="crudModalTitle">Edit Record</h3>
-        <button class="modal-close" onclick="document.getElementById('crudModal').classList.remove('active')">&times;</button>
+        <button class="modal-close" onclick="document.getElementById('crudModal').classList.remove('active'); document.querySelector('#crudForm iframe')?.remove();">&times;</button>
       </div>
       <div class="modal-body">
         <form id="crudForm" class="form-grid"></form>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="document.getElementById('crudModal').classList.remove('active')">Cancel</button>
+        <button type="button" class="btn btn-secondary" onclick="document.getElementById('crudModal').classList.remove('active'); document.querySelector('#crudForm iframe')?.remove();">Cancel</button>
         <button type="button" class="btn btn-primary" id="crudSaveBtn">Save Changes</button>
       </div>
     </div>
@@ -190,12 +190,12 @@
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
 
   <!-- IMAGEKIT & APPLICATION SCRIPTS -->
-  <script src="imagekit-config.js?v=20"></script>
-  <script src="js/imagekit-service.js?v=20"></script>
-  <script src="firebase-config.js?v=20"></script>
-  <script src="js/default-data.js?v=20"></script>
-  <script src="js/database.js?v=20"></script>
-  <script src="js/auth.js?v=20"></script>
-  <script src="js/app.js?v=20"></script>
+  <script src="imagekit-config.js?v=22"></script>
+  <script src="js/imagekit-service.js?v=22"></script>
+  <script src="../firebase-config.js?v=22"></script>
+  <script src="js/default-data.js?v=22"></script>
+  <script src="../js/database.js?v=22"></script>
+  <script src="js/auth.js?v=22"></script>
+  <script src="js/app.js?v=22"></script>
 </body>
 </html>

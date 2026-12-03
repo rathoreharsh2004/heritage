@@ -3282,6 +3282,7 @@
       display: none !important;
     }
 
+    .cms-hidden, .cms-section-hidden { display: none !important; }
   </style>
 
 
@@ -4933,11 +4934,12 @@
             <a href="tel:+917850015839"><i class="fa-solid fa-phone"></i> Call</a>
             <a href="https://wa.me/917850015839" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
             <a href="mailto:rathoreheritagedevelopers@gmail.com"><i class="fa-solid fa-envelope"></i> Email</a>
-            <a href="https://instagram.com/rh_heritagebuilds" target="_blank" rel="noopener"><i class="fa-brands fa-instagram"></i> Instagram</a>
+            <a href="https://instagram.com/rh_heritagebuilds" aria-label="Instagram" target="_blank" rel="noopener"><i class="fa-brands fa-instagram"></i> Instagram</a>
           </div>
         </div>
         <div class="footer-bottom">
-          <span>© <span id="year"></span> Rathore Heritage Developers</span>
+          <span>© <span id="year"></span> <span id="footerCopyrightName">Rathore Heritage Developers</span></span>
+          <span id="footerCredit" class="cms-hidden"></span>
         </div>
       </div>
     </footer>
@@ -4961,6 +4963,9 @@
 
   <!-- JAVASCRIPT LOGIC -->
   <script>
+    window.escapeCMSHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[char]);
 
     /* HERITAGE CONSULTANCY MANUAL SLIDER LOGIC (VIDEOS) */
     const consultancySlides = document.querySelectorAll("#consultancySlider .consultancy-video-slide");
@@ -5172,11 +5177,11 @@
         <div class="beige-card-wrap" style="height:100%; display:flex; flex-direction:column; justify-content:space-between; cursor:pointer;">
           <div>
             <div class="craft-card-img-wrap">
-              <img src="${imgSrc}" alt="${card.title}" loading="lazy" decoding="async" onerror="if(this.src!=='${card.image}'){this.src='${card.image}';}">
+              <img src="${imgSrc}" alt="${window.escapeCMSHtml(card.title)}" loading="lazy" decoding="async">
             </div>
             <div class="craft-card-info">
-              <h3>${card.title}</h3>
-              <p>${card.tagline}</p>
+              <h3>${window.escapeCMSHtml(card.title)}</h3>
+              <p>${window.escapeCMSHtml(card.tagline)}</p>
             </div>
           </div>
           <button class="luxury-btn" style="border-color:var(--gold-dark); color:var(--ink); margin-top:10px; width:100%; justify-content:center;">
@@ -5192,7 +5197,12 @@
     // =========================================================
     // THE ROYAL MATERIAL PALETTE (6 AUTHENTIC MATERIALS)
     // =========================================================
+    window.escapeCMSHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[char]);
+
     (function() {
+      let materialObserver;
       let materialCurrentIndex = 0;
       let materialAutoSlide = true;
       let materialTimer = null;
@@ -5298,10 +5308,9 @@
         const stage = document.getElementById("materialGrid");
         if (!stage) return;
 
-        let data = (items && items.length > 0) ? items : DEFAULT_MATERIALS;
-        if (data.some(d => /MATERIAL ELEMENT M/i.test(d.title)) || data.length === 8) {
-          data = DEFAULT_MATERIALS;
-        }
+        materialObserver?.disconnect();
+        const data = items ?? DEFAULT_MATERIALS;
+        materialCurrentIndex = 0;
 
         stage.innerHTML = "";
         data.forEach((item, idx) => {
@@ -5312,9 +5321,9 @@
             <div class="material-element-card material-item shape-rectangle">
               <div class="beige-card-wrap">
                 <div class="material-img-wrap">
-                  <img src="${item.image}" alt="${item.title}" width="400" height="400" loading="lazy" decoding="async">
+                  <img src="${window.escapeCMSHtml(item.image)}" alt="${window.escapeCMSHtml(item.title)}" width="400" height="400" loading="lazy" decoding="async">
                 </div>
-                <h3>${item.title}</h3>
+                <h3>${window.escapeCMSHtml(item.title)}</h3>
               </div>
             </div>
           `;
@@ -5324,16 +5333,16 @@
         setupControls();
         updateSlideUI();
 
-        if (materialAutoSlide) {
+        if (materialAutoSlide && data.length > 1) {
           if ('IntersectionObserver' in window) {
-            const obs = new IntersectionObserver((entries) => {
+            materialObserver = new IntersectionObserver((entries) => {
               if (entries[0].isIntersecting) {
                 startTimer();
               } else {
                 stopTimer();
               }
             }, { threshold: 0.1 });
-            obs.observe(stage);
+            materialObserver.observe(stage);
           } else {
             startTimer();
           }
@@ -5489,6 +5498,7 @@
 
     function renderHeritageSlide() {
       const slide = heritageSlides[heritageCurrent];
+      if (!slide) return;
       heritageFeaturedImage.style.opacity = "0";
       setTimeout(() => {
         heritageFeaturedImage.onerror = function() {
@@ -5501,7 +5511,7 @@
         };
         heritageFeaturedImage.src = slide.image;
         heritageFeaturedImage.alt = `Darbar Gallery ${heritageCurrent + 1}`;
-        heritageSlideNumber.textContent = `${String(heritageCurrent + 1).padStart(2, "0")} / 10`;
+        heritageSlideNumber.textContent = `${String(heritageCurrent + 1).padStart(2, "0")} / ${String(heritageSlides.length).padStart(2, "0")}`;
         heritageSlideTagline.textContent = slide.tagline;
         heritageSlideSubline.textContent = slide.subline;
         heritageFeaturedImage.style.opacity = "1";
@@ -5513,11 +5523,13 @@
     }
 
     function nextHeritageSlide() {
+      if (!heritageSlides.length) return;
       heritageCurrent = (heritageCurrent + 1) % heritageSlides.length;
       renderHeritageSlide();
     }
 
     function prevHeritageSlide() {
+      if (!heritageSlides.length) return;
       heritageCurrent = (heritageCurrent - 1 + heritageSlides.length) % heritageSlides.length;
       renderHeritageSlide();
     }
@@ -5534,10 +5546,10 @@
 
     function restartHeritageTimer() {
       clearInterval(heritageTimer);
-      heritageTimer = setInterval(nextHeritageSlide, 6000);
+      if (heritageSlides.length > 1) heritageTimer = setInterval(nextHeritageSlide, 6000);
     }
 
-    const darbarSection = document.getElementById("darbar");
+    const darbarSection = document.getElementById("heritageproj");
     if ('IntersectionObserver' in window && darbarSection) {
       const darbarObs = new IntersectionObserver((entries) => {
         if (entries[0].isIntersecting) {
@@ -5553,7 +5565,7 @@
 
 
     /* PROJECTS DATABASE FOR SUB-PAGES */
-    const projects = {
+    const projects = window.projects = Object.assign(Object.create(null), {
       oladar: {
         title: "OLADAR HAVELI",
         location: "UDAIPUR",
@@ -5602,7 +5614,7 @@
         ],
         images: Array.from({length: 10}, (_, i) => `first${i+1}.jpeg`)
       }
-    };
+    });
 
 
     /* ROUTING & VIEW CONTROLLERS */
@@ -5632,11 +5644,10 @@
       menuOverlay.classList.toggle("open");
     });
 
-    document.querySelectorAll(".menu-links a").forEach(link => {
-      link.addEventListener("click", () => {
-        menuTrigger.classList.remove("active");
-        menuOverlay.classList.remove("open");
-      });
+    document.querySelector(".menu-links").addEventListener("click", event => {
+      if (!event.target.closest("a")) return;
+      menuTrigger.classList.remove("active");
+      menuOverlay.classList.remove("open");
     });
 
     function openProject(slug) {
@@ -5680,7 +5691,7 @@
 
     function renderProject(slug) {
       const proj = projects[slug];
-      if (!proj) { goHome(); return; }
+      if (!proj) return;
 
       homeView.classList.add("hidden");
       projectDetail.classList.add("active");
@@ -5688,11 +5699,11 @@
 
       projectDetail.innerHTML = `
         <section class="project-detail-hero">
-          <img class="detail-hero-image" src="${proj.hero}" alt="${proj.title}">
+          <img class="detail-hero-image" src="${window.escapeCMSHtml(proj.hero)}" alt="${window.escapeCMSHtml(proj.title)}">
           <div class="detail-hero-content">
             <div class="eyebrow">Rathore Heritage Developers</div>
-            <h1>${proj.title}</h1>
-            <div class="detail-meta">${proj.location} &nbsp; · &nbsp; ${proj.type}</div>
+            <h1>${window.escapeCMSHtml(proj.title)}</h1>
+            <div class="detail-meta">${window.escapeCMSHtml(proj.location)} &nbsp; · &nbsp; ${window.escapeCMSHtml(proj.type)}</div>
           </div>
         </section>
         <div class="detail-back-bar">
@@ -5709,7 +5720,7 @@
                 <h2>A STORY OF <span style="color:var(--gold);">HERITAGE.</span></h2>
               </div>
               <div class="detail-story-copy">
-                ${proj.description.map(p => `<p>${p}</p>`).join("")}
+                ${(proj.description || []).map(p => `<p>${window.escapeCMSHtml(p)}</p>`).join("")}
               </div>
             </div>
           </div>
@@ -5720,10 +5731,10 @@
             <div class="eyebrow">Complete Gallery Collection</div>
             <h2 class="section-title">EXCLUSIVE PROJECT <span>PREVIEW.</span></h2>
             <div class="detail-gallery">
-              ${proj.images.map((img, idx) => `
+              ${(proj.images || []).map((img, idx) => `
                 <div class="beige-card-wrap">
                   <div class="gallery-card-item">
-                    <img src="${img}" alt="${proj.title} image${idx+1}" loading="lazy">
+                    <img src="${window.escapeCMSHtml(img)}" alt="${window.escapeCMSHtml(proj.title)} image${idx+1}" loading="lazy">
                   </div>
                 </div>
               `).join("")}
@@ -5742,11 +5753,11 @@
 
       projectDetail.innerHTML = `
         <section class="project-detail-hero">
-          <img class="detail-hero-image" src="${card.image}" alt="${card.title}">
+          <img class="detail-hero-image" src="${window.escapeCMSHtml(card.image)}" alt="${window.escapeCMSHtml(card.title)}">
           <div class="detail-hero-content">
             <div class="eyebrow">Rathore Heritage Craftsmanship</div>
-            <h1 style="font-size:clamp(32px,6vw,72px);">${card.title}</h1>
-            <div class="detail-meta">${card.tagline}</div>
+            <h1 style="font-size:clamp(32px,6vw,72px);">${window.escapeCMSHtml(card.title)}</h1>
+            <div class="detail-meta">${window.escapeCMSHtml(card.tagline)}</div>
           </div>
         </section>
         <div class="detail-back-bar">
@@ -5764,7 +5775,7 @@
               </div>
               <div class="detail-story-copy">
                 <p style="font-family:var(--serif); font-size:clamp(20px, 2.2vw, 25px); line-height:1.8; color:var(--cream); font-weight:400;">
-                  ${card.description}
+                  ${window.escapeCMSHtml(card.description)}
                 </p>
               </div>
             </div>
@@ -5776,10 +5787,10 @@
             <div class="eyebrow">Craft Details & Imagery</div>
             <h2 class="section-title">PALACE-STYLE <span>ELEMENTS.</span></h2>
             <div class="detail-gallery">
-              ${card.subImages.map((img, idx) => `
+              ${(card.subImages || []).map((img, idx) => `
                 <div class="beige-card-wrap">
                   <div class="gallery-card-item">
-                    <img src="${img}" alt="Craft Detail ${idx+1}" loading="lazy">
+                    <img src="${window.escapeCMSHtml(img)}" alt="Craft Detail ${idx+1}" loading="lazy">
                   </div>
                 </div>
               `).join("")}
@@ -5796,7 +5807,7 @@
 
     function handleRoute() {
       const hash = window.location.hash.substring(1);
-      if (hash.startsWith("project/")) {
+      if (hash.startsWith("project/") && projects[hash.split("/")[1]]) {
         if (!detailReturnState) detailReturnState = { sectionId: "projects", scrollY: window.scrollY };
         detailWasOpen = true;
         renderProject(hash.split("/")[1]);
@@ -5851,7 +5862,7 @@
     window.closeConsultancyModal = closeConsultancyModal;
 
     document.addEventListener("click", function(e) {
-      if (e.target.closest("#consultancy .luxury-btn, .consultancy-open-btn, a[href='#consultancyModal']")) {
+      if (e.target.closest("a[href='#consultancyModal']")) {
         e.preventDefault();
         openConsultancyModal();
       } else if (e.target.closest("#closeConsultancyModal, .consultancy-modal-close")) {
@@ -6079,64 +6090,29 @@
 
       // Form Submission
       if (form) {
-        form.addEventListener("submit", (e) => {
-          e.preventDefault();
+        form.addEventListener("submit", async event => {
+          event.preventDefault();
+          if (new URLSearchParams(location.search).has("cmsPreview")) return;
           const formData = new FormData(form);
-          const name = (formData.get("name") || "").trim();
-          const role = (formData.get("role") || "").trim();
-          const project = (formData.get("project") || "").trim();
-          const city = (formData.get("city") || "").trim();
-          const rating = parseInt(formData.get("rating") || "5", 10);
-          const message = (formData.get("message") || "").trim();
-
-          if (!name || !message) return;
-
-          // Get Initials for seal
-          const nameParts = name.split(" ").filter(Boolean);
-          const initials = nameParts.length >= 2 
-            ? (nameParts[0][0] + nameParts[nameParts.length - 1][0]).toUpperCase()
-            : name.slice(0, 2).toUpperCase();
-
-          // Create new review card
-          const track = document.getElementById("reviewsSliderTrack");
-          if (track) {
-            const newCard = document.createElement("div");
-            newCard.className = "review-card";
-            newCard.innerHTML = `
-              <div class="review-card-top">
-                <i class="fa-solid fa-quote-left review-quote-icon"></i>
-                <div class="review-stars">
-                  ${Array(rating).fill('<i class="fa-solid fa-star"></i>').join('')}
-                </div>
-              </div>
-              <p class="review-text">"${message}"</p>
-              <div class="review-author-wrap">
-                <div class="review-avatar-seal">${initials}</div>
-                <div class="review-author-info">
-                  <h3>${name}</h3>
-                  <div class="review-author-role">${role}</div>
-                  <div class="review-project-badge"><i class="fa-solid fa-circle-check"></i> ${project}</div>
-                  <div class="review-location"><i class="fa-solid fa-location-dot"></i> ${city}</div>
-                </div>
-              </div>
-            `;
-            track.insertBefore(newCard, track.firstChild);
-            if (window.refreshReviewsCarousel) window.refreshReviewsCarousel();
-          }
-
-          if (successMsg) {
-            successMsg.style.display = "block";
-          }
-
-          setTimeout(() => {
+          const button = form.querySelector('[type="submit"]');
+          const fields = Object.fromEntries(
+            ["name", "role", "project", "city"].map(key => [key, String(formData.get(key) || "").trim()])
+          );
+          const text = String(formData.get("message") || "").trim();
+          const rating = Number(formData.get("rating"));
+          if (!fields.name || !text) return;
+          button.disabled = true;
+          try {
+            await Database.submitReview({ ...fields, text, rating });
+            successMsg.textContent = "Review submitted for approval.";
             form.reset();
-            if (successMsg) successMsg.style.display = "none";
-            closeModal();
-            const revSection = document.getElementById("reviews");
-            if (revSection) {
-              revSection.scrollIntoView({ behavior: "smooth" });
-            }
-          }, 1400);
+          } catch (error) {
+            console.warn("[Review submission]", error.message);
+            successMsg.textContent = "Could not submit your review. Please try again.";
+          } finally {
+            successMsg.style.display = "block";
+            button.disabled = false;
+          }
         });
       }
     })();
@@ -6149,11 +6125,11 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-analytics-compat.js"></script>
 
   <!-- Client-Safe Config & Database Service -->
-  <script defer src="firebase-config.js?v=21"></script>
-  <script defer src="js/default-data.js?v=21"></script>
-  <script defer src="js/database.js?v=21"></script>
+  <script defer src="firebase-config.js?v=22"></script>
+
+  <script defer src="js/database.js?v=22"></script>
 
   <!-- Rathore Heritage Dynamic CMS Synchronizer -->
-  <script defer src="client-cms.js?v=21"></script>
+  <script defer src="client-cms.js?v=22"></script>
 </body>
 </html>

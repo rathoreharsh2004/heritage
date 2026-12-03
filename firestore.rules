@@ -21,7 +21,7 @@ service cloud.firestore {
           'N5qIoWgku6cbbzDMUcVUCj1jAUA2' // Rathore Heritage Administrator UID
         ] ||
         // 3. Trusted Administrator Email allowlist
-        (request.auth.token.email != null &&
+        (request.auth.token.email_verified == true &&
          request.auth.token.email in [
            'admin@rathoreheritage.com',
            'rathoreheritagedevelopers@gmail.com'
@@ -32,9 +32,24 @@ service cloud.firestore {
     // ─────────────────────────────────────────────────────────────
     // 1. PUBLIC WEBSITE CONTENT (Public Read, Admin-Only Write)
     // ─────────────────────────────────────────────────────────────
+    match /cmsAccess/{docId} {
+      allow list: if isAdmin();
+    }
+
+    match /cmsPublication/{collectionName} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['managed'])
+        && request.resource.data.managed == true;
+    }
+
     match /settings/{docId} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    match /sectionDrafts/{docId} {
+      allow read, write: if isAdmin();
     }
 
     match /sections/{docId} {
@@ -77,21 +92,51 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /reviewSubmissions/{docId} {
+      allow create: if docId.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.data.keys().hasOnly([
+          'name', 'role', 'project', 'city', 'rating', 'text', 'createdAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 160
+        && request.resource.data.role is string && request.resource.data.role.size() <= 160
+        && request.resource.data.project is string && request.resource.data.project.size() <= 200
+        && request.resource.data.city is string && request.resource.data.city.size() <= 160
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 5000
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && request.resource.data.createdAt == request.time;
+      allow read, delete: if isAdmin();
+    }
+
     match /reviews/{docId} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
     match /media/{docId} {
-      allow read: if true;
-      allow write: if isAdmin();
+      allow read, create, update: if isAdmin();
     }
 
     // ─────────────────────────────────────────────────────────────
     // 2. CLIENT ENQUIRIES (Public Create, Admin-Only Read/Update/Delete)
     // ─────────────────────────────────────────────────────────────
     match /enquiries/{docId} {
-      allow create: if true;
+      allow create: if docId.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.data.keys().hasOnly([
+          'name', 'phone', 'email', 'projectType', 'message', 'source', 'status', 'createdAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 160
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() > 0 && request.resource.data.phone.size() <= 40
+        && request.resource.data.email is string && request.resource.data.email.size() <= 254
+        && request.resource.data.projectType is string && request.resource.data.projectType.size() <= 200
+        && request.resource.data.message is string && request.resource.data.message.size() <= 5000
+        && request.resource.data.source in ['Enquiry Form', 'Consultancy Form']
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt == request.time;
       allow read, update, delete: if isAdmin();
     }
 

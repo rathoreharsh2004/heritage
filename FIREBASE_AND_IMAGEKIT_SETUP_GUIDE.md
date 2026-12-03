@@ -1,145 +1,24 @@
-# Rathore Heritage Developers — Static GitHub Pages + Firebase + ImageKit Setup Guide
+# Rathore Heritage CMS release setup
 
-This guide details the **zero-server static architecture** designed for **GitHub Pages**, utilizing:
-- **Firebase Authentication** for secure Admin Login
-- **Firebase Cloud Firestore** for dynamic content, projects, craftsmanship cards & enquiries
-- **ImageKit** for global CDN image storage, automatic WebP/AVIF compression & transformations
-- **GitHub Pages** for 100% free static frontend hosting
+The public website and Admin Panel are static GitHub Pages files. Both use the root Firebase web configuration and the same Firestore client. The ImageKit upload Worker is a separate service. Legacy Express and MongoDB code is retained until historical data, GridFS objects, and any external callers have been checked by the operator.
 
----
+## Isolated verification
 
-## 🏛️ Architecture Overview
+1. Use Firebase Auth and Firestore emulators with project ID `demo-heritage`. Start from fresh emulators for each browser smoke run. Serve the checkout on port 3000.
+2. Use Node.js 22 or newer for `node --test tests/media-worker.test.mjs`. That suite mocks Firestore and ImageKit responses.
+3. With Playwright installed and Chromium available, run `node tests/browser-smoke.cjs`. Set `CHROMIUM_PATH` if using a system Chromium executable. This test injects the emulator configuration before the application starts and keeps requests local, apart from downloading the pinned Firebase SDK files. It creates only local test accounts and data. Do not point the test at a live project.
+4. Repeat browser testing against an isolated Firebase staging project and a separate ImageKit environment before production. Verify that the staging project has the rules from this PR. Grant the staging administrator an `admin: true` Firebase custom claim and use a second ordinary Firebase account to verify denial. Reauthenticate after changing a claim.
 
-```text
-GitHub Pages (Static Hosting)
-    │
-    ├── Main Website (index.html)
-    │        │
-    │        ├── Database Service (js/database.js) ────────────► Firebase Cloud Firestore
-    │        │                                                   (Content, Projects, Enquiries)
-    │        └── Global CDN Media Delivery ────────────────────► ImageKit CDN
-    │                                                            (https://ik.imagekit.io/...)
-    │
-    └── Admin Panel (/admin/index.html)
-             │
-             ├── Secure Authentication (admin/js/auth.js) ─────► Firebase Auth (Email/Password)
-             ├── Content Management (admin/js/database.js) ────► Firebase Cloud Firestore
-             └── Media Uploads & Storage (js/imagekit-service) ► ImageKit API
-                                                                 (https://upload.imagekit.io/api/v1/files/upload)
-```
+## ImageKit Worker
 
-- **Zero Custom Servers**: No Node.js, Express, Render, or `localhost:5000` required at runtime.
-- **Client-Safe Credentials**: Only public keys are stored in source code.
-- **Private Key Security**: Your ImageKit Private Key is stored strictly on your local browser machine (`localStorage`), never committed to GitHub or exposed to public visitors.
+Create a staging Worker first. Configure its `ADMIN_ORIGIN` to the exact allowed website origin and `FIREBASE_PROJECT_ID` to the staging Firebase project. Bind `IMAGEKIT_PRIVATE_KEY` using the Cloudflare Worker secret store. Add the Worker’s HTTPS `/upload` URL to `admin/imagekit-config.js` for the matching environment. The Worker checks Firebase administrator access using the same Firestore rule that gates the Admin Panel, then uploads to ImageKit using a unique filename under `/heritage`.
 
----
+Test JPEG, PNG, WebP, and MP4 uploads, selection from the media browser, replacement, failure recovery, and media previews. If ImageKit accepts an upload but Firestore fails to register it, the Admin Panel reports the uploaded asset ID for reconciliation. Keep old entries through verification. ImageKit file deletion and Firestore media-record deletion are disabled pending server-side reference accounting and a tested cleanup process. Rotate any ImageKit private key previously entered into the old Admin Panel.
 
-## 1. ImageKit Setup (Image Storage & CDN)
+## Before merging to the Pages branch
 
-### Step 1: Create Free ImageKit Account
-1. Go to [https://imagekit.io/registration](https://imagekit.io/registration) and sign up for a free plan (20 GB bandwidth/month free).
-2. Complete your registration and log in to the dashboard.
-
-### Step 2: Get Your API Keys
-1. In the ImageKit Dashboard left sidebar, click **Developer options** > **API keys** (or go to [https://imagekit.io/dashboard/developer/api-keys](https://imagekit.io/dashboard/developer/api-keys)).
-2. You will see:
-   - **Public Key** (starts with `public_...`)
-   - **Private Key** (starts with `private_...`)
-   - **URL-endpoint** (e.g. `https://ik.imagekit.io/your_id/`)
-
-### Step 3: Configure Frontend
-1. Open `imagekit-config.js` (and `admin/imagekit-config.js`) and paste your **Public Key** and **URL-endpoint**:
-   ```javascript
-   const IMAGEKIT_CONFIG = {
-     publicKey: "public_YOUR_PUBLIC_KEY",
-     urlEndpoint: "https://ik.imagekit.io/your_imagekit_id/",
-   };
-   ```
-   *(These two values are public identifiers and safe to commit to GitHub).*
-
-2. Open the Admin Panel (`/admin/`), navigate to **ImageKit Media Library**, and click **ImageKit Setup**:
-   - Paste your **Private Key** (starts with `private_...`).
-   - Click **Save ImageKit Config**.
-   - Your Private Key is stored strictly in your browser's private `localStorage` on that device. It signs uploads on-the-fly using standard WebCrypto (HMAC-SHA1) without any backend server.
-
----
-
-## 2. Firebase Setup (Authentication & Firestore)
-
-Your project configuration is already added to `firebase-config.js`:
-```javascript
-const firebaseConfig = {
-  apiKey: "AIzaSyAcFhTxCk99es7fMGnNpXK_ydGYcnaYbuY",
-  authDomain: "heritage-20bb8.firebaseapp.com",
-  projectId: "heritage-20bb8",
-  storageBucket: "heritage-20bb8.firebasestorage.app",
-  messagingSenderId: "530942849404",
-  appId: "1:530942849404:web:ac90779f0d6082c30cb4f9",
-  measurementId: "G-17SPJCBTMT"
-};
-```
-
-### Step 1: Enable Email/Password Auth
-1. Go to [Firebase Console](https://console.firebase.google.com/project/heritage-20bb8) > **Build** > **Authentication**.
-2. Under **Sign-in method**, enable **Email/Password**.
-3. Under **Users**, click **Add user**:
-   - **Email**: Your administrator email (e.g. `admin@yourdomain.com`)
-   - **Password**: Your chosen secure password (minimum 8 characters)
-
-### Step 2: Enable Cloud Firestore
-1. In Firebase Console, go to **Build** > **Firestore Database** > **Create database**.
-2. Select `asia-south1 (Mumbai)` and start in **Production mode**.
-3. Under the **Rules** tab, paste the following rules and click **Publish**:
-   ```javascript
-   rules_version = '2';
-   service cloud.firestore {
-     match /databases/{database}/documents {
-       // Website content: public read; authenticated admin write
-       match /{collection}/{docId} {
-         allow read: if true;
-         allow write: if request.auth != null;
-       }
-
-       // Client enquiries: public create; authenticated admin manage
-       match /enquiries/{enquiryId} {
-         allow create: if true;
-         allow read, update, delete: if request.auth != null;
-       }
-
-       // Audit logs: authenticated admin only
-       match /auditLogs/{logId} {
-         allow read, write: if request.auth != null;
-       }
-     }
-   }
-   ```
-
----
-
-## 3. Populate All Content (1-Click)
-
-1. Open `/admin/` in your browser.
-2. Log in with your admin credentials.
-3. On the **Dashboard**, click the **"Seed / Reset Cloud Content"** button.
-4. All 12 sections, projects (Oladar Haveli, Roop Mahal, etc.), craftsmanship cards (10 cards), materials (M1-M8), raw materials, darbar slides, and services will be written directly into Cloud Firestore in seconds.
-
----
-
-## 4. Deploying to GitHub Pages
-
-1. Commit and push your code to GitHub:
-   ```bash
-   git add .
-   git commit -m "Configure Firebase and ImageKit for static GitHub Pages"
-   git push origin main
-   ```
-
-2. Enable GitHub Pages:
-   - In your GitHub repo, go to **Settings** > **Pages**.
-   - Under **Build and deployment** > **Source**, choose **Deploy from a branch**.
-   - Select Branch: `main` and folder: `/ (root)`.
-   - Click **Save**.
-
-3. Your live URLs:
-   - **Public Website**: `https://<your-username>.github.io/<repo-name>/`
-   - **Admin Portal**: `https://<your-username>.github.io/<repo-name>/admin/`
+- Back up Firestore, inventory ImageKit and any legacy GridFS data, and confirm that the backup can be read. Keep exports out of GitHub.
+- Verify that production administrators retain access through a UID, a custom claim, or a verified email in the existing allowlist. Deploy and verify the proposed rules in staging before updating production; the new Admin Panel uses the `cmsAccess` rule for its session check.
+- Compare the baseline records with the live public site. The project, materials, raw materials, Darbar, services, and reviews collections were empty during a read-only check. Their static sections remain in place until they have Firestore records or a publication marker. Each empty, uninitialized collection has a baseline import in the admin view. Import compares against current cloud state and refuses to rerun after initialization. Compare copy, media, and order in staging before importing any baseline in production.
+- Check each live section’s layout and breakpoints, and verify every image, gallery, and both enquiry forms. Verify that review submissions remain private until moderated. Test any direct API consumers or integrations before decommissioning Express or MongoDB.
+- After staging approval, configure the production Worker with its own secret and exact site origin, coordinate the Firestore rules and Pages rollout, and verify the real origin. GitHub Pages is configured to publish the root of `main`.
