@@ -27,7 +27,7 @@ const DEFAULT_DATA = {
       description: 'Welcome to a World of Timeless Heritage — where the soul of Rajasthan is shaped into enduring architecture.',
       ctaText: 'Enter Raj Nirmaan',
       ctaLink: '#projects',
-      videoSrc: 'hero.mp4',
+      videoSrc: 'hero_optimized.mp4',
     },
     legacy: {
       eyebrow: 'Raj Virasat',
@@ -159,7 +159,7 @@ const DEFAULT_DATA = {
       id: 'leader-1',
       name: 'Balveer Rathore',
       designation: 'Founder & Chief Visionary',
-      avatar: 'founder.jpeg',
+      avatar: 'ff.jpeg',
       company: 'Rathore Heritage Developers',
       order: 1,
       bio: [
