@@ -114,6 +114,7 @@ const Database = (() => {
   }
 
   async function saveSettings(data) {
+    if (!isFirebaseReady || !db || !auth || !auth.currentUser) throw new Error('Sign in and connect to Firebase before saving changes.');
     if (isFirebaseReady && db) {
       data.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
       await db.collection('settings').doc('general').set(data, { merge: true });
@@ -159,6 +160,7 @@ const Database = (() => {
   }
 
   async function saveSection(sectionKey, data) {
+    if (!isFirebaseReady || !db || !auth || !auth.currentUser) throw new Error('Sign in and connect to Firebase before saving changes.');
     if (isFirebaseReady && db) {
       data.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
       await db.collection('sections').doc(sectionKey).set(data, { merge: true });
@@ -177,8 +179,8 @@ const Database = (() => {
   async function getCollection(colName) {
     if (isFirebaseReady && db) {
       try {
-        const snap = await db.collection(colName).orderBy('order', 'asc').get();
-        return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        const snap = await db.collection(colName).get();
+        return snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a,b) => (a.order || 0) - (b.order || 0));
       } catch (err) {
         // Fallback without orderBy if index not yet generated
         try {
@@ -207,6 +209,7 @@ const Database = (() => {
   }
 
   async function createDoc(colName, data) {
+    if (!isFirebaseReady || !db || !auth || !auth.currentUser) throw new Error('Sign in and connect to Firebase before saving changes.');
     const id = data.id || `${colName.slice(0, 4)}-${Date.now()}`;
     data.id = id;
 
@@ -226,6 +229,7 @@ const Database = (() => {
   }
 
   async function updateDoc(colName, id, data) {
+    if (!isFirebaseReady || !db || !auth || !auth.currentUser) throw new Error('Sign in and connect to Firebase before saving changes.');
     if (isFirebaseReady && db) {
       data.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
       await db.collection(colName).doc(id).set(data, { merge: true });
@@ -246,6 +250,7 @@ const Database = (() => {
   }
 
   async function deleteDoc(colName, id) {
+    if (!isFirebaseReady || !db || !auth || !auth.currentUser) throw new Error('Sign in and connect to Firebase before saving changes.');
     if (isFirebaseReady && db) {
       await db.collection(colName).doc(id).delete();
       await addAuditLog('Delete', colName, `Deleted record [${id}]`);
