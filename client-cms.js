@@ -453,7 +453,7 @@
     if (typeof window.projects !== 'undefined') {
       projects.forEach(p => {
         if (Array.isArray(p.images)) {
-          p.images = p.images.filter(img => typeof img === 'string' && !img.includes('oladar6'));
+          p.images = p.images.filter(img => typeof img === 'string' && img.trim());
         }
         window.projects[p.slug] = p;
       });
@@ -512,9 +512,6 @@
     if (typeof rawMaterialSlides !== 'undefined') {
       rawMaterialSlides.length = 0;
       rawMaterials.forEach(rm => {
-        if (rm && rm.src && /raw\s*11\.(jpg|jpeg)/i.test(rm.src)) {
-          rm.src = 'raw11.jpg';
-        }
         rawMaterialSlides.push(rm);
       });
       if (typeof showRawMaterial === 'function') {
