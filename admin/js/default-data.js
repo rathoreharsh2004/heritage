@@ -1,11 +1,31 @@
 /**
- * Rathore Heritage Developers — Default Website Content & Seed Data
- * Contains complete authentic data for immediate offline fallback
- * and 1-click seeding into Firebase Firestore.
+ * Rathore Heritage Developers — Default Website Content for Admin Forms
  */
 
 const DEFAULT_DATA = {
   settings: {
+    navLinks: [
+      { href: '#home', label: 'Home' },
+      { href: '#legacy', label: 'Our Legacy' },
+      { href: '#craftsmanship', label: 'Craftsmanship' },
+      { href: '#offer', label: 'Services' },
+      { href: '#projects', label: 'Projects' },
+      { href: '#heritageproj', label: 'Gallery' },
+      { href: '#reviews', label: 'Reviews' },
+      { href: '#contact', label: 'Consultation' },
+      { href: '#contact', label: 'Contact' },
+    ],
+    footerLinks: [
+      { href: '#home', label: 'Home' },
+      { href: '#legacy', label: 'Our Legacy' },
+      { href: '#leadership', label: 'Leadership' },
+      { href: '#consultancy', label: 'Consultancy' },
+      { href: '#craftsmanship', label: 'Craftsmanship' },
+      { href: '#materialboard', label: 'The Royal Material Palette' },
+      { href: '#projects', label: 'Signature Projects' },
+      { href: '#reviews', label: 'Patron Reviews' },
+      { href: '#contact', label: 'Contact' },
+    ],
     companyName: 'Rathore Heritage Developers',
     tagline: 'Where Timeless Indian Heritage Meets Royal Living',
     logo: 'logo.PNG',
@@ -27,7 +47,7 @@ const DEFAULT_DATA = {
       description: 'Welcome to a World of Timeless Heritage — where the soul of Rajasthan is shaped into enduring architecture.',
       ctaText: 'Enter Raj Nirmaan',
       ctaLink: '#projects',
-      videoSrc: 'hero.mp4',
+      videoSrc: 'hero_optimized.mp4',
     },
     legacy: {
       eyebrow: 'Raj Virasat',
@@ -159,7 +179,7 @@ const DEFAULT_DATA = {
       id: 'leader-1',
       name: 'Balveer Rathore',
       designation: 'Founder & Chief Visionary',
-      avatar: 'founder.jpeg',
+      avatar: 'ff.jpeg',
       company: 'Rathore Heritage Developers',
       order: 1,
       bio: [

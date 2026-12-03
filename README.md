@@ -1,5 +1,10 @@
 # Rathore Heritage Developers — Custom Dynamic CMS & Admin Panel
 
+The public website and Admin Panel use Firebase on GitHub Pages. See the
+[Firebase and ImageKit release guide](FIREBASE_AND_IMAGEKIT_SETUP_GUIDE.md)
+for staging and production configuration. The Express and MongoDB instructions
+below describe the legacy server.
+
 A custom-engineered, full-stack Content Management System (CMS) and Admin Panel designed specifically for the authentic architectural and luxury heritage portfolio of **Rathore Heritage Developers**.
 
 ---

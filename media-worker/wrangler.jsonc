@@ -1,0 +1,17 @@
+{
+  "name": "rathore-heritage-media",
+  "main": "index.mjs",
+  "compatibility_date": "2026-12-03",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "vars": {
+    "ADMIN_ORIGIN": "https://rathoreharsh2004.github.io",
+    "FIREBASE_PROJECT_ID": "heritage-20bb8"
+  }
+}
