@@ -178,17 +178,12 @@ const Database = (() => {
     if (isFirebaseReady && db) {
       try {
         const snap = await db.collection(colName).orderBy('order', 'asc').get();
-        if (!snap.empty) {
-          return snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        }
+        return snap.docs.map(d => ({ id: d.id, ...d.data() }));
       } catch (err) {
         // Fallback without orderBy if index not yet generated
         try {
           const snap = await db.collection(colName).get();
-          if (!snap.empty) {
-            const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            return list.sort((a, b) => (a.order || 0) - (b.order || 0));
-          }
+          const list = snap.docs.map(d => ({ id: d.id, ...d.data() })); return list.sort((a, b) => (a.order || 0) - (b.order || 0));
         } catch (e) {
           console.warn(`[Database] Firestore collection [${colName}] read failed:`, e.message);
         }
@@ -397,6 +392,8 @@ const Database = (() => {
   }
 
   async function uploadMedia(file, category = 'general', altText = '') {
+    if (!isFirebaseReady || !db) throw new Error('Cloud database unavailable. Media was not uploaded.');
+    if (typeof ImageKitService === 'undefined' || !ImageKitService.getPublicKey()) throw new Error('ImageKit is not configured.');
     const filename = file.name;
     const cleanAlt = altText || filename.split('.')[0];
     const timestamp = Date.now();
@@ -470,7 +467,7 @@ const Database = (() => {
       if (doc.exists) {
         const data = doc.data();
         if (data.fileId && typeof ImageKitService !== 'undefined') {
-          await ImageKitService.deleteFile(data.fileId);
+          throw new Error('Cloud media deletion is disabled until reference checks and secure deletion are configured.');
         }
         await db.collection('media').doc(id).delete();
         await addAuditLog('Delete', 'Media', `Deleted media file [${data.filename || id}]`);
