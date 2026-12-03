@@ -106,17 +106,22 @@
       if (kicker && h.kicker) kicker.textContent = h.kicker;
       const heading = document.querySelector('.hero h1');
       if (heading && h.heading) {
-        let normalized = h.heading
-          .replace(/INDIAN<\/span>\s*<br\s*\/?>\s*<span class="gold-italic">HERITAGE/i, 'INDIAN HERITAGE')
-          .replace(/INDIAN<\/em>\s*<br\s*\/?>\s*<em>HERITAGE/i, 'INDIAN HERITAGE')
-          .replace(/LEGACY/gi, 'LIVING');
-
-        if (/where timeless.*living/i.test(normalized.replace(/<[^>]+>/g, ' '))) {
-          heading.innerHTML = `WHERE TIMELESS <span class="gold-italic">INDIAN HERITAGE</span><br>MEETS ROYAL <span class="gold-italic">LIVING.</span>`;
-        } else if (normalized.includes('<span') || normalized.includes('<br>') || normalized.includes('<em>')) {
-          heading.innerHTML = normalized;
-        } else {
-          heading.textContent = normalized;
+        // Preserve the existing heading styling; never inject CMS HTML.
+        const template = document.createElement('template');
+        template.innerHTML = h.heading;
+        const plain = template.content.textContent.trim();
+        const original = heading.textContent.replace(/\s+/g, ' ').trim();
+        if (plain.replace(/\s+/g, ' ') !== original) {
+          const lines = plain.split(/\n+/).filter(Boolean);
+          const nodes = [];
+          const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) if (walker.currentNode.textContent.trim()) nodes.push(walker.currentNode);
+          const words = lines.join(' ').split(/\s+/);
+          nodes.forEach((node, index) => {
+            const count = index === nodes.length - 1 ? words.length : Math.min(words.length, node.textContent.trim().split(/\s+/).length);
+            const value = words.splice(0, count).join(' ');
+            node.textContent = (index ? ' ' : '') + value;
+          });
         }
       }
       const desc = document.querySelector('.hero-description');
