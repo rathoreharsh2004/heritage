@@ -1,8 +1,7 @@
 /**
  * Rathore Heritage Developers — Public Website Dynamic CMS Synchronizer
- * Zero-server BaaS synchronization powered by Firebase Cloud Firestore & local fallback.
- * Includes Firestore onSnapshot() realtime listeners for live instantaneous updates
- * without requiring manual page reload or code redeployment.
+ * Loads published Firestore content over REST while the bundled page renders immediately.
+ * The full Firebase SDK is loaded only when a visitor submits an enquiry.
  */
 
 (function () {
@@ -11,6 +10,24 @@
   // ─────────────────────────────────────────────────────────────
   // 1. BRAND & WEBSITE SETTINGS RENDERER
   // ─────────────────────────────────────────────────────────────
+  let databaseLoading;
+  let whatsappNumber = '917850015839';
+
+  function loadDatabase() {
+    const sdk = 'https://www.gstatic.com/firebasejs/10.8.0/firebase-';
+    function load(src) {
+      return new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = src;
+        script.onload = resolve;
+        script.onerror = () => reject(new Error('Unable to load the website database.'));
+        document.head.append(script);
+      });
+    }
+    databaseLoading ??= load(sdk + 'app-compat.js').then(() => load(sdk + 'firestore-compat.js')).then(() => load('js/database.js?v=23'));
+    return databaseLoading;
+  }
+
   function renderSettings(settings) {
     if (!settings) return;
 
@@ -42,11 +59,17 @@
     }
 
     if (settings.whatsappNumber) {
+      whatsappNumber = settings.whatsappNumber.replace(/[^0-9]/g, '');
       const waBtn = document.querySelector('.floating-actions a[aria-label="WhatsApp"]');
       if (waBtn) waBtn.href = `https://wa.me/${settings.whatsappNumber.replace(/[^0-9]/g, '')}`;
       const footerWaBtn = document.querySelector('.footer-col a[href*="wa.me"]');
       if (footerWaBtn) footerWaBtn.href = `https://wa.me/${settings.whatsappNumber.replace(/[^0-9]/g, '')}`;
     }
+
+    const emailLink = document.querySelector('.footer-col a[href^="mailto:"]');
+    if (emailLink && settings.email) emailLink.href = 'mailto:' + settings.email;
+    const instagram = document.querySelector('.footer-col a[href*="instagram.com"]');
+    if (instagram && /^https:\/\//i.test(settings.instagramUrl || '')) instagram.href = settings.instagramUrl;
 
     const extraCredit = document.querySelector('.footer-bottom span:nth-child(2)');
     if (extraCredit) extraCredit.remove();
@@ -54,11 +77,10 @@
     const yearEl = document.getElementById('year');
     if (yearEl) yearEl.textContent = new Date().getFullYear();
 
-    // Clean address format
-    let cleanAddress = settings.address || '';
-    if (cleanAddress && /Ground Floor & First Floor,\s*/i.test(cleanAddress)) {
-      cleanAddress = cleanAddress.replace(/Ground Floor & First Floor,\s*/gi, '');
-    }
+    const cleanAddress = (settings.address || '').replace(/Ground Floor & First Floor,\s*/gi, '');
+    const escapedAddress = cleanAddress.replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]);
+    const desktopAddress = escapedAddress.replace(/, (Oladar Haveli)/i, ',<br>$1').replace(/, (Kalaji Goraji)/i, ',<br>$1');
+    const mobileAddress = escapedAddress.replace(/, (Lake Palace Road)/i, ',<br>$1').replace(/, (Udaipur)/i, ',<br>$1');
 
     // Update contact details in Sampark section
     const contactDetails = document.querySelector('.contact-details');
@@ -82,11 +104,11 @@
             <div><strong>${settings.email}</strong></div>
           </a>
         ` : ''}
-        <a class="contact-item contact-address" href="https://maps.google.com/?q=Oladar+Haveli,+Lake+Palace+Road,+Kalaji+Goraji,+Udaipur,+Rajasthan+313001" target="_blank" rel="noopener">
+        <a class="contact-item contact-address" href="https://maps.google.com/?q=${encodeURIComponent(cleanAddress)}" target="_blank" rel="noopener">
           <div class="contact-icon" aria-hidden="true"><i class="fa-solid fa-location-dot"></i></div>
           <div class="contact-address-text">
-            <span class="addr-desktop">Building No. 14/21,<br>Oladar Haveli, Lake Palace Road,<br>Kalaji Goraji, Udaipur, Rajasthan - 313001, India</span>
-            <span class="addr-mobile">Building No. 14/21, Oladar Haveli,<br>Lake Palace Road, Kalaji Goraji,<br>Udaipur, Rajasthan - 313001, India</span>
+            <span class="addr-desktop">${desktopAddress}</span>
+            <span class="addr-mobile">${mobileAddress}</span>
           </div>
         </a>
       `;
@@ -98,6 +120,11 @@
   // ─────────────────────────────────────────────────────────────
   function renderSections(sections) {
     if (!sections) return;
+    SiteCopy.apply(document, sections.siteCopy);
+    for (const label of document.querySelectorAll('.signature-layout .luxury-btn')) {
+      const text = Array.from(label.childNodes).find(node => node.nodeType === 3 && node.textContent.trim());
+      if (text && typeof sections.siteCopy?.['open-project-label'] === 'string') text.textContent = sections.siteCopy['open-project-label'] + ' ';
+    }
 
     // Hero
     if (sections.hero) {
@@ -126,13 +153,29 @@
         if (h.ctaText) cta.innerHTML = `${h.ctaText} <i class="fa-solid fa-arrow-right"></i>`;
         if (h.ctaLink) cta.href = h.ctaLink;
       }
-      if (h.videoSrc && !/hero(_optimized|_mobile)?\.mp4/i.test(h.videoSrc)) {
-        const vid = document.querySelector('.hero-video source');
-        if (vid && vid.src !== h.videoSrc) {
-          vid.src = h.videoSrc;
-          vid.parentElement.load();
+      const source = document.querySelector('.hero-video source:not([media])');
+      const mobileSource = document.querySelector('.hero-video source[media]');
+      if (source && h.videoSrc) {
+        const custom = !/^(?:hero(?:_optimized|_mobile)?\.mp4)$/i.test(h.videoSrc);
+        if (custom && mobileSource && !sections.siteCopy?.['mobile-hero-video']) {
+          mobileSource.dataset.src = h.videoSrc;
+          mobileSource.removeAttribute('src');
+        }
+        if (source.hasAttribute('src')) {
+          if (source.getAttribute('src') !== h.videoSrc || (custom && mobileSource?.hasAttribute('data-src'))) {
+            source.src = h.videoSrc;
+            if (mobileSource?.dataset.src) {
+              mobileSource.src = mobileSource.dataset.src;
+              delete mobileSource.dataset.src;
+            }
+            source.parentNode.load();
+            if (!matchMedia('(prefers-reduced-motion: reduce)').matches) source.parentNode.play().catch(() => {});
+          }
+        } else {
+          source.dataset.src = h.videoSrc;
         }
       }
+
     }
 
     // Legacy / About
@@ -296,7 +339,7 @@
       const eye = document.querySelector('#approach .eyebrow');
       if (eye && a.eyebrow) eye.textContent = a.eyebrow;
       const quote = document.querySelector('#approach .approach-quote');
-      if (quote && a.quote) quote.innerHTML = a.quote.replace(/to Art/i, 'to <em>Art.</em>');
+      if (quote && a.quote) quote.innerHTML = a.quote.replace(/to Art\.?/i, 'to <em>Art.</em>');
       const intro = document.querySelector('#approach .section-intro');
       if (intro && a.intro) intro.textContent = a.intro;
       if (a.principles && Array.isArray(a.principles) && a.principles.length > 0) {
@@ -350,6 +393,7 @@
   // 3. REPEATED ENTITIES: LEADERSHIP TEAM RENDERER
   // ─────────────────────────────────────────────────────────────
   function renderLeaders(leaders) {
+    leaders = leaders.filter(item => item.isActive !== false);
     if (!leaders || leaders.length === 0) return;
     const leadGrid = document.querySelector('.leadership-grid');
     if (leadGrid) {
@@ -393,6 +437,7 @@
   // 4. REPEATED ENTITIES: CRAFTSMANSHIP CARDS (10 CARDS) RENDERER
   // ─────────────────────────────────────────────────────────────
   function renderCraftsmanship(craftsmanship) {
+    craftsmanship = craftsmanship.filter(item => item.isActive !== false);
     if (!craftsmanship || craftsmanship.length === 0) return;
 
     if (typeof craftCardsData !== 'undefined') {
@@ -438,6 +483,7 @@
   // 5. REPEATED ENTITIES: THE ROYAL MATERIAL PALETTE RENDERER
   // ─────────────────────────────────────────────────────────────
   function renderMaterials(materials) {
+    materials = materials.filter(item => item.isActive !== false);
     if (!materials || materials.length === 0) return;
     if (typeof window.initMaterialCarousel === 'function') {
       window.initMaterialCarousel(materials);
@@ -448,15 +494,13 @@
   // 6. REPEATED ENTITIES: SIGNATURE PROJECTS RENDERER
   // ─────────────────────────────────────────────────────────────
   function renderProjects(projects) {
+    projects = projects.filter(item => item.isActive !== false);
     if (!projects || projects.length === 0) return;
 
-    if (typeof window.projects !== 'undefined') {
-      projects.forEach(p => {
-        if (Array.isArray(p.images)) {
-          p.images = p.images.filter(img => typeof img === 'string' && !img.includes('oladar6'));
-        }
-        window.projects[p.slug] = p;
-      });
+    if (typeof projectCatalog !== 'undefined') {
+      for (const slug of Object.keys(projectCatalog)) delete projectCatalog[slug];
+      for (const project of projects) projectCatalog[project.slug] = project;
+      if (location.hash.startsWith('#project/')) renderProject(location.hash.slice(9));
     }
 
     const featured = projects.find(p => p.isFeatured) || projects[0];
@@ -475,7 +519,7 @@
             <h3>${featured.title}</h3>
             <p>${featured.summary || (featured.description ? featured.description[0] : '')}</p>
             <span class="luxury-btn" style="width:fit-content; border-color:var(--gold-dark); color:var(--ink);">
-              View Project <i class="fa-solid fa-arrow-right"></i>
+              ${SiteCopy.textHtml('open-project-label', 'View Project')} <i class="fa-solid fa-arrow-right"></i>
             </span>
           </div>
         </div>
@@ -493,7 +537,7 @@
                   <h3>${proj.title}</h3>
                   <p>${proj.summary || (proj.description ? proj.description[0] : '')}</p>
                   <span class="luxury-btn" style="border-color:var(--gold-dark); color:var(--ink);">
-                    View Project <i class="fa-solid fa-arrow-right"></i>
+                    ${SiteCopy.textHtml('open-project-label', 'View Project')} <i class="fa-solid fa-arrow-right"></i>
                   </span>
                 </div>
               </div>
@@ -508,11 +552,12 @@
   // 7. REPEATED ENTITIES: RAW MATERIALS (FOUNDATION OF HERITAGE)
   // ─────────────────────────────────────────────────────────────
   function renderRawMaterials(rawMaterials) {
+    rawMaterials = rawMaterials.filter(item => item.isActive !== false);
     if (!rawMaterials || rawMaterials.length === 0) return;
     if (typeof rawMaterialSlides !== 'undefined') {
       rawMaterialSlides.length = 0;
       rawMaterials.forEach(rm => {
-        if (rm && rm.src && /raw\s*11\.(jpg|jpeg)/i.test(rm.src)) {
+        if (rm && rm.src && /^raw\s*11\.(jpg|jpeg)$/i.test(rm.src)) {
           rm.src = 'raw11.jpg';
         }
         rawMaterialSlides.push(rm);
@@ -527,8 +572,10 @@
   // 8. REPEATED ENTITIES: DARBAR GALLERY SLIDES RENDERER
   // ─────────────────────────────────────────────────────────────
   function renderDarbarSlides(darbarSlides) {
+    darbarSlides = darbarSlides.filter(item => item.isActive !== false);
     if (!darbarSlides || darbarSlides.length === 0) return;
     if (typeof heritageSlides !== 'undefined') {
+      heritageCurrent = 0;
       heritageSlides.length = 0;
       darbarSlides.forEach((ds, idx) => {
         heritageSlides.push(ds);
@@ -543,7 +590,7 @@
           dot.setAttribute("aria-label", `Go to slide ${index + 1}`);
           dot.addEventListener("click", () => {
             if (typeof heritageCurrent !== 'undefined') {
-              window.heritageCurrent = index;
+              heritageCurrent = index;
             }
             if (typeof renderHeritageSlide === 'function') renderHeritageSlide();
             if (typeof restartHeritageTimer === 'function') restartHeritageTimer();
@@ -561,6 +608,7 @@
   // 9. REPEATED ENTITIES: WHAT WE OFFER (SERVICES) RENDERER
   // ─────────────────────────────────────────────────────────────
   function renderServices(services) {
+    services = services.filter(item => item.isActive !== false);
     if (!services || services.length === 0) return;
     const offerGrid = document.querySelector('.offer-grid');
     if (offerGrid) {
@@ -578,6 +626,7 @@
   // 10. REPEATED ENTITIES: ROYAL PATRON REVIEWS RENDERER
   // ─────────────────────────────────────────────────────────────
   function renderReviews(reviews) {
+    reviews = reviews.filter(item => item.isActive !== false);
     if (!reviews || reviews.length === 0) return;
     const track = document.getElementById('reviewsSliderTrack');
     if (track) {
@@ -616,103 +665,52 @@
   // ─────────────────────────────────────────────────────────────
   // 11. INITIAL SYNCHRONIZATION AND REALTIME SUBSCRIPTIONS
   // ─────────────────────────────────────────────────────────────
+  function decodeValue(field) {
+    if ('nullValue' in field) return null;
+    if ('integerValue' in field) return Number(field.integerValue);
+    if ('arrayValue' in field) return (field.arrayValue.values || []).map(decodeValue);
+    if ('mapValue' in field) return decodeFields(field.mapValue.fields);
+    return Object.values(field)[0];
+  }
+
+  function decodeFields(fields = {}) {
+    return Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, decodeValue(field)]));
+  }
+
+  async function readPublishedContent(collection) {
+    const { projectId, apiKey } = window.FIREBASE_CONFIG;
+    const endpoint = 'https://firestore.googleapis.com/v1/projects/' + projectId + '/databases/(default)/documents/' + collection;
+    const records = [];
+    let page;
+    do {
+      const query = new URLSearchParams({ key: apiKey, pageSize: '100' });
+      if (page) query.set('pageToken', page);
+      const response = await fetch(endpoint + '?' + query, { signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error('Could not load ' + collection);
+      const data = await response.json();
+      for (const doc of data.documents || []) records.push({ id: doc.name.split('/').at(-1), data: decodeFields(doc.fields) });
+      page = data.nextPageToken;
+    } while (page);
+    return records;
+  }
+
+  const lastPublished = new Map();
   async function syncWithCMS() {
-    try {
-      if (typeof Database === 'undefined') {
-        console.warn('[CMS Sync] Database service not loaded.');
-        return;
-      }
-
-      // Initial Fetch & Render
-      const [
-        settings,
-        sections,
-        leaders,
-        craftsmanship,
-        materials,
-        projects,
-        rawMaterials,
-        darbarSlides,
-        services,
-        reviews
-      ] = await Promise.all([
-        Database.getSettings(),
-        Database.getSections(),
-        Database.getCollection('leaders'),
-        Database.getCollection('craftsmanship'),
-        Database.getCollection('materials'),
-        Database.getCollection('projects'),
-        Database.getCollection('rawMaterials'),
-        Database.getCollection('darbarSlides'),
-        Database.getCollection('services'),
-        Database.getCollection('reviews'),
-      ]);
-
-      renderSettings(settings);
-      renderSections(sections);
-      renderLeaders(leaders);
-      renderCraftsmanship(craftsmanship);
-      renderMaterials(materials);
-      renderProjects(projects);
-      renderRawMaterials(rawMaterials);
-      renderDarbarSlides(darbarSlides);
-      renderServices(services);
-      renderReviews(reviews);
-
-      // Attach Firestore Realtime Listeners for instant Live Website Sync
-      Database.onSettingsChange(updatedSettings => {
-        console.log('[CMS Live Sync] Brand settings updated from Cloud Firestore');
-        renderSettings(updatedSettings);
-      });
-
-      Database.onSectionsChange(updatedSections => {
-        console.log('[CMS Live Sync] Page sections updated from Cloud Firestore');
-        renderSections(updatedSections);
-      });
-
-      Database.onCollectionChange('leaders', updatedLeaders => {
-        console.log('[CMS Live Sync] Leadership team updated from Cloud Firestore');
-        renderLeaders(updatedLeaders);
-      });
-
-      Database.onCollectionChange('craftsmanship', updatedCraft => {
-        console.log('[CMS Live Sync] Craftsmanship cards updated from Cloud Firestore');
-        renderCraftsmanship(updatedCraft);
-      });
-
-      Database.onCollectionChange('materials', updatedMaterials => {
-        console.log('[CMS Live Sync] Materials palette updated from Cloud Firestore');
-        renderMaterials(updatedMaterials);
-      });
-
-      Database.onCollectionChange('projects', updatedProjects => {
-        console.log('[CMS Live Sync] Signature projects updated from Cloud Firestore');
-        renderProjects(updatedProjects);
-      });
-
-      Database.onCollectionChange('rawMaterials', updatedRaw => {
-        console.log('[CMS Live Sync] Raw materials updated from Cloud Firestore');
-        renderRawMaterials(updatedRaw);
-      });
-
-      Database.onCollectionChange('darbarSlides', updatedDarbar => {
-        console.log('[CMS Live Sync] Darbar gallery updated from Cloud Firestore');
-        renderDarbarSlides(updatedDarbar);
-      });
-
-      Database.onCollectionChange('services', updatedServices => {
-        console.log('[CMS Live Sync] Offer services updated from Cloud Firestore');
-        renderServices(updatedServices);
-      });
-
-      Database.onCollectionChange('reviews', updatedReviews => {
-        console.log('[CMS Live Sync] Reviews updated from Cloud Firestore');
-        renderReviews(updatedReviews);
-      });
-
-    } catch (err) {
-      console.warn('[CMS Sync Notice]', err.message);
-    }
+    const renderers = {
+      settings: records => renderSettings({ ...DEFAULT_DATA.settings, ...records.find(record => record.id === 'general')?.data }),
+      sections: records => renderSections(Object.assign({}, DEFAULT_DATA.sections, Object.fromEntries(records.map(({ id, data }) => [id, { ...DEFAULT_DATA.sections[id], ...data }])))),
+      leaders: renderLeaders, craftsmanship: renderCraftsmanship, materials: renderMaterials,
+      projects: renderProjects, rawMaterials: renderRawMaterials, darbarSlides: renderDarbarSlides,
+      services: renderServices, reviews: renderReviews,
+    };
+    await Promise.allSettled(Object.entries(renderers).map(async ([collection, render]) => {
+      const records = await readPublishedContent(collection);
+      const snapshot = JSON.stringify(records);
+      if (!records.length || lastPublished.get(collection) === snapshot) return;
+      lastPublished.set(collection, snapshot);
+      const data = ['settings', 'sections'].includes(collection) ? records : mergeCmsCollection(collection, records);
+      setTimeout(() => render(data), 0);
+    }));
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -811,11 +809,14 @@
 
         // 1. Save Enquiry directly via Database Service (Firestore)
         try {
-          if (typeof Database !== 'undefined') {
-            await Database.createEnquiry(payload);
-          }
+          await loadDatabase();
+          await Database.createEnquiry(payload);
         } catch (err) {
-          console.warn('[Enquiry Notice] Failed to save enquiry:', err.message);
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Could not send. Try again.';
+          }
+          return;
         }
 
         // 2. Open WhatsApp for instant royal client engagement
@@ -823,8 +824,8 @@
           ? 'Hello Rathore Heritage Developers,\n\nI would like to book a consultancy for a heritage project.'
           : 'Hello Rathore Heritage Developers,\n\nI would like to discuss a heritage project.';
         const txt = `${greeting}\n\nName: ${payload.name}\nPhone: ${payload.phone}\nEmail: ${payload.email}\nType: ${payload.projectType}\nVision: ${payload.message}`;
-        const waNum = (window.CMS_DATA?.settings?.whatsappNumber || '917850015839').replace(/[^0-9]/g, '');
-        window.open(`https://wa.me/${waNum}?text=` + encodeURIComponent(txt), "_blank");
+        const waNum = whatsappNumber;
+        window.open(`https://wa.me/${waNum}?text=` + encodeURIComponent(txt), "_blank", "noopener");
 
         // 3. Reset form and show success
         form.reset();
@@ -850,15 +851,14 @@
 
   function scheduleCMSInit() {
     setupForms();
-    if ('requestIdleCallback' in window) {
-      window.requestIdleCallback(() => {
-        syncWithCMS();
-      }, { timeout: 1500 });
-    } else {
-      setTimeout(() => {
-        syncWithCMS();
-      }, 250);
-    }
+    const year = document.getElementById('year');
+    if (year) year.textContent = new Date().getFullYear();
+    const start = () => {
+      setTimeout(syncWithCMS, 900);
+      setInterval(() => { if (!document.hidden) syncWithCMS(); }, 60000);
+    };
+    if (document.readyState === 'complete') start();
+    else window.addEventListener('load', start, { once: true });
   }
 
   // Execute on DOM ready / idle

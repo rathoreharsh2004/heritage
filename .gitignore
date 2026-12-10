@@ -1,7 +1,8 @@
-# Environment Variables (Contains sensitive MongoDB passwords)
+# Local environment and emulator secrets
 .env
 .env.local
 .env.*.local
+.secret.local
 
 # Dependency directories
 node_modules/

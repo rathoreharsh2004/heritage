@@ -31,21 +31,35 @@
     >
   </noscript>
 
-  <!-- Font Awesome Icons Non-blocking Load -->
-  <link
-    rel="preload"
-    as="style"
-    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
-    onload="this.onload=null;this.rel='stylesheet'"
-  >
-  <noscript>
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
-    >
-  </noscript>
-
   <style>
+    /* Font Awesome Free 6.5.2. See assets/icons/LICENSE.txt. */
+    @font-face { font-family: "Heritage Solid"; src: url("assets/icons/fa-solid-900.woff2") format("woff2"); font-style: normal; font-weight: 900; font-display: block; }
+    @font-face { font-family: "Heritage Regular"; src: url("assets/icons/fa-regular-400.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; }
+    @font-face { font-family: "Heritage Brands"; src: url("assets/icons/fa-brands-400.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; }
+    .fa-solid, .fa-regular, .fa-brands { display: inline-block; font-style: normal; font-variant: normal; line-height: 1; text-rendering: auto; }
+    .fa-solid { font-family: "Heritage Solid"; font-weight: 900; }
+    .fa-regular { font-family: "Heritage Regular"; font-weight: 400; }
+    .fa-brands { font-family: "Heritage Brands"; font-weight: 400; }
+    .fa-spin { animation: heritage-icon-spin 2s infinite linear; }
+    @keyframes heritage-icon-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .fa-spin { animation: none; } }
+    .fa-arrow-left::before { content: "\f060"; }
+    .fa-arrow-right::before { content: "\f061"; }
+    .fa-certificate::before { content: "\f0a3"; }
+    .fa-check::before { content: "\f00c"; }
+    .fa-check-circle::before { content: "\f058"; }
+    .fa-circle-check::before { content: "\f058"; }
+    .fa-envelope::before { content: "\f0e0"; }
+    .fa-feather-pointed::before { content: "\f5ad"; }
+    .fa-location-dot::before { content: "\f3c5"; }
+    .fa-phone::before { content: "\f095"; }
+    .fa-play::before { content: "\f04b"; }
+    .fa-quote-left::before { content: "\f10d"; }
+    .fa-spinner::before { content: "\f110"; }
+    .fa-star::before { content: "\f005"; }
+    .fa-stop::before { content: "\f04d"; }
+    .fa-instagram::before { content: "\f16d"; }
+    .fa-whatsapp::before { content: "\f232"; }
 
     /* =========================================================
        ROOT
@@ -516,6 +530,11 @@
       align-items: flex-end;
       overflow: hidden;
       background: var(--brown-deep);
+    }
+
+    .home-view > section:not(.hero) {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 700px;
     }
 
     .hero-video {
@@ -3857,11 +3876,6 @@
 <body>
 
   <!-- PRELOADER -->
-  <div class="preloader" id="preloader">
-    <div class="loader-inner">
-      <img class="preloader-logo" src="logo-header.webp" alt="Rathore Heritage Developers — Raj Virasat" width="200" height="200">
-    </div>
-  </div>
 
 
   <!-- HEADER -->
@@ -3901,9 +3915,9 @@
 
     <!-- HERO SECTION WITH VIDEO -->
     <section class="hero" id="home">
-      <video class="hero-video" autoplay muted loop playsinline poster="hero-poster.webp">
-        <source src="hero_mobile.mp4" type="video/mp4" media="(max-width: 768px)">
-        <source src="hero_optimized.mp4" type="video/mp4">
+      <video class="hero-video" muted loop playsinline preload="none" poster="hero-poster.webp">
+        <source data-src="hero_mobile.mp4" type="video/mp4" media="(max-width: 768px)">
+        <source data-src="hero_optimized.mp4" type="video/mp4">
       </video>
       <div class="hero-content">
         <div class="hero-kicker">Heritage Restoration · Luxury Havelis · Palaces · Interiors · Heritage Consultancy</div>
@@ -4191,7 +4205,7 @@
           <div class="beige-card-wrap">
             <div class="consultancy-slider-wrap" id="consultancySlider">
               <div class="consultancy-video-slide active">
-                <video class="consultancy-video" muted loop playsinline preload="none" poster="cons1_poster.webp">
+                <video class="consultancy-video" muted loop playsinline preload="none" data-poster="cons1_poster.webp">
                   <source src="cons1_optimized.mp4" type="video/mp4">
                   <source src="cons1.mp4" type="video/mp4">
                 </video>
@@ -4201,7 +4215,7 @@
               </div>
 
               <div class="consultancy-video-slide">
-                <video class="consultancy-video" muted loop playsinline preload="none" poster="cons2_poster.webp">
+                <video class="consultancy-video" muted loop playsinline preload="none" data-poster="cons2_poster.webp">
                   <source data-src="cons2_optimized.mp4" type="video/mp4">
                   <source data-src="cons2.mp4" type="video/mp4">
                 </video>
@@ -4211,7 +4225,7 @@
               </div>
 
               <div class="consultancy-video-slide">
-                <video class="consultancy-video" muted loop playsinline preload="none" poster="cons3_poster.webp">
+                <video class="consultancy-video" muted loop playsinline preload="none" data-poster="cons3_poster.webp">
                   <source data-src="cons3_optimized.mp4" type="video/mp4">
                   <source data-src="cons3.mp4" type="video/mp4">
                 </video>
@@ -4221,7 +4235,7 @@
               </div>
 
               <div class="consultancy-video-slide">
-                <video class="consultancy-video" muted loop playsinline preload="none" poster="cons4_poster.webp">
+                <video class="consultancy-video" muted loop playsinline preload="none" data-poster="cons4_poster.webp">
                   <source data-src="cons4_optimized.mp4" type="video/mp4">
                   <source data-src="cons4.mp4" type="video/mp4">
                 </video>
@@ -4231,7 +4245,7 @@
               </div>
 
               <div class="consultancy-video-slide">
-                <video class="consultancy-video" muted loop playsinline preload="none" poster="cons5_poster.webp">
+                <video class="consultancy-video" muted loop playsinline preload="none" data-poster="cons5_poster.webp">
                   <source data-src="cons5_optimized.mp4" type="video/mp4">
                   <source data-src="cons5.mp4" type="video/mp4">
                 </video>
@@ -4241,7 +4255,7 @@
               </div>
 
               <div class="consultancy-video-slide">
-                <video class="consultancy-video" muted loop playsinline preload="none" poster="cons6_poster.webp">
+                <video class="consultancy-video" muted loop playsinline preload="none" data-poster="cons6_poster.webp">
                   <source data-src="cons6_optimized.mp4" type="video/mp4">
                   <source data-src="cons6.mp4" type="video/mp4">
                 </video>
@@ -4249,7 +4263,7 @@
               </div>
 
               <div class="consultancy-video-slide">
-                <video class="consultancy-video" muted loop playsinline preload="none" poster="cons7_poster.webp">
+                <video class="consultancy-video" muted loop playsinline preload="none" data-poster="cons7_poster.webp">
                   <source data-src="cons7_optimized.mp4" type="video/mp4">
                   <source data-src="cons7.mp4" type="video/mp4">
                 </video>
@@ -4336,15 +4350,15 @@
           <h3 id="consultancyModalHeading">BOOK CONSULTANCY</h3>
           <div class="field">
             <label for="consultancyName">Your Name</label>
-            <input type="text" id="consultancyName" name="name" required placeholder="Enter your name">
+            <input type="text" id="consultancyName" maxlength="120" name="name" required placeholder="Enter your name">
           </div>
           <div class="field">
             <label for="consultancyPhone">Phone Number</label>
-            <input type="tel" id="consultancyPhone" name="phone" required placeholder="Enter your phone">
+            <input type="tel" id="consultancyPhone" maxlength="32" pattern="[+0-9 ()\-]{7,32}" name="phone" required placeholder="Enter your phone">
           </div>
           <div class="field">
             <label for="consultancyEmail">Email</label>
-            <input type="email" id="consultancyEmail" name="email" placeholder="Enter your email">
+            <input type="email" id="consultancyEmail" maxlength="254" name="email" placeholder="Enter your email">
           </div>
           <div class="field">
             <label for="consultancyProjectType">Project Type</label>
@@ -4359,7 +4373,7 @@
           </div>
           <div class="field">
             <label for="consultancyMessage">Your Vision</label>
-            <textarea id="consultancyMessage" name="message" placeholder="Tell us about your project..."></textarea>
+            <textarea id="consultancyMessage" maxlength="3000" name="message" placeholder="Tell us about your project..."></textarea>
           </div>
           <button type="submit" class="luxury-btn" style="color:var(--ink); border-color:var(--gold-dark);">
             Send Enquiry <i class="fa-solid fa-arrow-right"></i>
@@ -4423,7 +4437,7 @@
           </div>
 
           <div class="heritage-featured-image">
-            <img id="heritageFeaturedImage" src="Darbar 1.jpg" alt="Darbar Gallery" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src='Darbar%201.jpg';}">
+            <img id="heritageFeaturedImage" src="Darbar 1.jpg" alt="Darbar Gallery" loading="lazy" decoding="async" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src='Darbar%201.jpg';}">
           </div>
 
           <div class="heritage-slider-dots" id="heritageSliderDots"></div>
@@ -4789,7 +4803,7 @@
           </p>
           <div class="field">
             <label for="reviewName">Full Name</label>
-            <input type="text" id="reviewName" name="name" required placeholder="e.g., Rawat Ranveer Singh">
+            <input type="text" id="reviewName" maxlength="120" name="name" required placeholder="e.g., Rawat Ranveer Singh">
           </div>
           <div class="field">
             <label for="reviewRole">Royal Title / Estate Role</label>
@@ -4874,15 +4888,15 @@
           <h3>Padharo Sa</h3>
           <div class="field">
             <label for="enquiryName">Your Name</label>
-            <input type="text" id="enquiryName" name="name" required placeholder="Enter your name">
+            <input type="text" id="enquiryName" maxlength="120" name="name" required placeholder="Enter your name">
           </div>
           <div class="field">
             <label for="enquiryPhone">Phone Number</label>
-            <input type="tel" id="enquiryPhone" name="phone" required placeholder="Enter your phone">
+            <input type="tel" id="enquiryPhone" maxlength="32" pattern="[+0-9 ()\-]{7,32}" name="phone" required placeholder="Enter your phone">
           </div>
           <div class="field">
             <label for="enquiryEmail">Email</label>
-            <input type="email" id="enquiryEmail" name="email" placeholder="Enter your email">
+            <input type="email" id="enquiryEmail" maxlength="254" name="email" placeholder="Enter your email">
           </div>
           <div class="field">
             <label for="enquiryProjectType">Project Type</label>
@@ -4897,7 +4911,7 @@
           </div>
           <div class="field">
             <label for="enquiryMessage">Your Vision</label>
-            <textarea id="enquiryMessage" name="message" placeholder="Tell us about your project..."></textarea>
+            <textarea id="enquiryMessage" maxlength="3000" name="message" placeholder="Tell us about your project..."></textarea>
           </div>
           <button type="submit" class="luxury-btn" style="color:var(--ink); border-color:var(--gold-dark);">
             Send Enquiry <i class="fa-solid fa-arrow-right"></i>
@@ -4974,6 +4988,22 @@
       vid.preload = "none";
     });
 
+    function showConsultancyPoster(video) {
+      if (video?.dataset.poster) video.poster = video.dataset.poster;
+    }
+
+    const consultancySlider = document.getElementById('consultancySlider');
+    if (consultancySlider && 'IntersectionObserver' in window) {
+      const posterObserver = new IntersectionObserver(entries => {
+        if (!entries[0].isIntersecting) return;
+        posterObserver.disconnect();
+        showConsultancyPoster(consultancyVideos[currentSlide]);
+      }, { rootMargin: '500px' });
+      posterObserver.observe(consultancySlider);
+    } else {
+      showConsultancyPoster(consultancyVideos[currentSlide]);
+    }
+
     function ensureVideoSource(vid) {
       if (!vid) return;
       const deferred = vid.querySelectorAll("source[data-src]");
@@ -4985,6 +5015,23 @@
         vid.load();
       }
     }
+
+    const heroVideo = document.querySelector('.hero-video');
+    let heroVideoReady = false;
+    function playHeroVideo() {
+      if (!heroVideoReady || heroVideo.closest('main').classList.contains('hidden') ||
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      ensureVideoSource(heroVideo);
+      heroVideo.play().catch(() => {});
+    }
+    window.addEventListener('load', () => setTimeout(() => {
+      heroVideoReady = true;
+      playHeroVideo();
+    }, 2500), { once: true });
+    window.addEventListener('hashchange', () => requestAnimationFrame(() => {
+      if (heroVideo.closest('main').classList.contains('hidden')) heroVideo.pause();
+      else playHeroVideo();
+    }));
 
     function updatePlayStopButton(index, isPlaying) {
       const button = consultancyPlayStopButtons[index];
@@ -5017,7 +5064,7 @@
 
         if (isActive) {
           consultancySlides[i].classList.add("active");
-          ensureVideoSource(vid);
+          showConsultancyPoster(vid);
         } else {
           consultancySlides[i].classList.remove("active");
           stopConsultancyVideo(i, true);
@@ -5084,7 +5131,7 @@
     });
 
     // Initialize first slide without starting any video.
-    showSlide(0);
+    stopConsultancyVideo(0, false);
 
 
     /* 10 CRAFTSMANSHIP CARDS CONFIGURATION & DOME/SQUARE PATTERN WITH VIEW MORE BUTTON */
@@ -5298,10 +5345,8 @@
         const stage = document.getElementById("materialGrid");
         if (!stage) return;
 
-        let data = (items && items.length > 0) ? items : DEFAULT_MATERIALS;
-        if (data.some(d => /MATERIAL ELEMENT M/i.test(d.title)) || data.length === 8) {
-          data = DEFAULT_MATERIALS;
-        }
+        const data = items ?? DEFAULT_MATERIALS;
+        materialCurrentIndex = Math.min(materialCurrentIndex, Math.max(0, data.length - 1));
 
         stage.innerHTML = "";
         data.forEach((item, idx) => {
@@ -5489,6 +5534,7 @@
 
     function renderHeritageSlide() {
       const slide = heritageSlides[heritageCurrent];
+      if (!slide) return;
       heritageFeaturedImage.style.opacity = "0";
       setTimeout(() => {
         heritageFeaturedImage.onerror = function() {
@@ -5501,7 +5547,7 @@
         };
         heritageFeaturedImage.src = slide.image;
         heritageFeaturedImage.alt = `Darbar Gallery ${heritageCurrent + 1}`;
-        heritageSlideNumber.textContent = `${String(heritageCurrent + 1).padStart(2, "0")} / 10`;
+        heritageSlideNumber.textContent = `${String(heritageCurrent + 1).padStart(2, "0")} / ${String(heritageSlides.length).padStart(2, "0")}`;
         heritageSlideTagline.textContent = slide.tagline;
         heritageSlideSubline.textContent = slide.subline;
         heritageFeaturedImage.style.opacity = "1";
@@ -5537,7 +5583,7 @@
       heritageTimer = setInterval(nextHeritageSlide, 6000);
     }
 
-    const darbarSection = document.getElementById("darbar");
+    const darbarSection = document.getElementById("heritageproj");
     if ('IntersectionObserver' in window && darbarSection) {
       const darbarObs = new IntersectionObserver((entries) => {
         if (entries[0].isIntersecting) {
@@ -5553,7 +5599,7 @@
 
 
     /* PROJECTS DATABASE FOR SUB-PAGES */
-    const projects = {
+    const projectCatalog = {
       oladar: {
         title: "OLADAR HAVELI",
         location: "UDAIPUR",
@@ -5609,23 +5655,11 @@
     const homeView = document.getElementById("homeView");
     const projectDetail = document.getElementById("projectDetail");
     const header = document.getElementById("header");
-    const preloader = document.getElementById("preloader");
     const menuTrigger = document.getElementById("menuTrigger");
     const menuOverlay = document.getElementById("menuOverlay");
     let detailReturnState = null;
     let detailWasOpen = false;
 
-    function hidePreloader() {
-      if (!preloader || preloader.classList.contains("hide")) return;
-      preloader.classList.add("hide");
-      setTimeout(() => { preloader.style.display = "none"; }, 250);
-    }
-    if (document.readyState === "complete" || document.readyState === "interactive") {
-      hidePreloader();
-    } else {
-      document.addEventListener("DOMContentLoaded", hidePreloader);
-    }
-    window.addEventListener("load", hidePreloader);
 
     menuTrigger.addEventListener("click", () => {
       menuTrigger.classList.toggle("active");
@@ -5678,8 +5712,12 @@
       if (window.location.hash) history.replaceState(null, "", window.location.pathname + window.location.search);
     }
 
+    function detailLabel(key, fallback) {
+      return typeof SiteCopy === 'undefined' ? fallback : SiteCopy.textHtml(key, fallback);
+    }
+
     function renderProject(slug) {
-      const proj = projects[slug];
+      const proj = projectCatalog[slug];
       if (!proj) { goHome(); return; }
 
       homeView.classList.add("hidden");
@@ -5697,7 +5735,7 @@
         </section>
         <div class="detail-back-bar">
           <div class="detail-back-bar-inner">
-            <a href="#projects" class="back-projects" onclick="restoreDetailReturn(event);">← BACK TO SIGNATURE PROJECTS</a>
+            <a href="#projects" class="back-projects" onclick="restoreDetailReturn(event);">${detailLabel("project-back-label", "← BACK TO SIGNATURE PROJECTS")}</a>
           </div>
         </div>
 
@@ -5705,8 +5743,8 @@
           <div class="container">
             <div class="detail-story">
               <div>
-                <div class="eyebrow">Project Narrative</div>
-                <h2>A STORY OF <span style="color:var(--gold);">HERITAGE.</span></h2>
+                <div class="eyebrow">${detailLabel("project-story-eyebrow", "Project Narrative")}</div>
+                <h2>${detailLabel("project-story-heading", "A STORY OF")} <span style="color:var(--gold);">${detailLabel("project-story-accent", "HERITAGE.")}</span></h2>
               </div>
               <div class="detail-story-copy">
                 ${proj.description.map(p => `<p>${p}</p>`).join("")}
@@ -5717,8 +5755,8 @@
 
         <section class="detail-section beige">
           <div class="container">
-            <div class="eyebrow">Complete Gallery Collection</div>
-            <h2 class="section-title">EXCLUSIVE PROJECT <span>PREVIEW.</span></h2>
+            <div class="eyebrow">${detailLabel("project-gallery-eyebrow", "Complete Gallery Collection")}</div>
+            <h2 class="section-title">${detailLabel("project-gallery-heading", "EXCLUSIVE PROJECT")} <span>${detailLabel("project-gallery-accent", "PREVIEW.")}</span></h2>
             <div class="detail-gallery">
               ${proj.images.map((img, idx) => `
                 <div class="beige-card-wrap">
@@ -5744,14 +5782,14 @@
         <section class="project-detail-hero">
           <img class="detail-hero-image" src="${card.image}" alt="${card.title}">
           <div class="detail-hero-content">
-            <div class="eyebrow">Rathore Heritage Craftsmanship</div>
+            <div class="eyebrow">${detailLabel("craft-brand", "Rathore Heritage Craftsmanship")}</div>
             <h1 style="font-size:clamp(32px,6vw,72px);">${card.title}</h1>
             <div class="detail-meta">${card.tagline}</div>
           </div>
         </section>
         <div class="detail-back-bar">
           <div class="detail-back-bar-inner">
-            <a href="#craftsmanship" class="back-projects" onclick="goBackToCraftsmanship(event);">← BACK TO CRAFTSMANSHIP</a>
+            <a href="#craftsmanship" class="back-projects" onclick="goBackToCraftsmanship(event);">${detailLabel("craft-back-label", "← BACK TO CRAFTSMANSHIP")}</a>
           </div>
         </div>
 
@@ -5759,8 +5797,8 @@
           <div class="container">
             <div class="detail-story">
               <div>
-                <div class="eyebrow">Our Craft Philosophy</div>
-                <h2>HERITAGE <span style="color:var(--gold);">PHILOSOPHY.</span></h2>
+                <div class="eyebrow">${detailLabel("craft-story-eyebrow", "Our Craft Philosophy")}</div>
+                <h2>${detailLabel("craft-story-heading", "HERITAGE")} <span style="color:var(--gold);">${detailLabel("craft-story-accent", "PHILOSOPHY.")}</span></h2>
               </div>
               <div class="detail-story-copy">
                 <p style="font-family:var(--serif); font-size:clamp(20px, 2.2vw, 25px); line-height:1.8; color:var(--cream); font-weight:400;">
@@ -5773,8 +5811,8 @@
 
         <section class="detail-section beige">
           <div class="container">
-            <div class="eyebrow">Craft Details & Imagery</div>
-            <h2 class="section-title">PALACE-STYLE <span>ELEMENTS.</span></h2>
+            <div class="eyebrow">${detailLabel("craft-gallery-eyebrow", "Craft Details & Imagery")}</div>
+            <h2 class="section-title">${detailLabel("craft-gallery-heading", "PALACE-STYLE")} <span>${detailLabel("craft-gallery-accent", "ELEMENTS.")}</span></h2>
             <div class="detail-gallery">
               ${card.subImages.map((img, idx) => `
                 <div class="beige-card-wrap">
@@ -5906,7 +5944,9 @@
 
         const targetCard = cards[currentIndex];
         let offset = 0;
-        if (targetCard && typeof targetCard.offsetLeft === 'number') {
+        if (currentIndex === 0) {
+          offset = 0;
+        } else if (targetCard && typeof targetCard.offsetLeft === 'number') {
           offset = targetCard.offsetLeft;
         } else {
           const cardWidth = cards[0].getBoundingClientRect().width;
@@ -6142,18 +6182,10 @@
     })();
   </script>
 
-  <!-- Firebase App, Auth, Firestore & Analytics Client SDKs (CDN) -->
-  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
-  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
-  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
-  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-analytics-compat.js"></script>
-
-  <!-- Client-Safe Config & Database Service -->
-  <script defer src="firebase-config.js?v=21"></script>
-  <script defer src="js/default-data.js?v=21"></script>
-  <script defer src="js/database.js?v=21"></script>
-
   <!-- Rathore Heritage Dynamic CMS Synchronizer -->
-  <script defer src="client-cms.js?v=21"></script>
+  <script defer src="firebase-config.js?v=23"></script>
+  <script defer src="js/default-data.js?v=23"></script>
+  <script defer src="js/site-copy.js?v=23"></script>
+  <script defer src="client-cms.js?v=23"></script>
 </body>
 </html>

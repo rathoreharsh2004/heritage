@@ -8,10 +8,9 @@ const Database = (() => {
   let isFirebaseReady = false;
   let db = null;
   let auth = null;
-  let storage = null;
 
-  // Local fallback storage key (v20 updates primary phone to +91 78500 15839)
-  const LOCAL_STORAGE_KEY = 'rhd_cms_data_v20';
+  // Separate the current content cache from older offline data.
+  const LOCAL_STORAGE_KEY = 'rhd_cms_data_v22';
 
   // Initialize Local Fallback Cache from DEFAULT_DATA
   function getLocalData() {
@@ -64,7 +63,7 @@ const Database = (() => {
     }
 
     const cfg = window.FIREBASE_CONFIG;
-    if (!cfg || !cfg.projectId || cfg.apiKey.includes('REPLACE_WITH_YOUR_FIREBASE_API_KEY')) {
+    if (!cfg?.projectId || !cfg.apiKey || cfg.apiKey.includes('REPLACE_WITH_YOUR_FIREBASE_API_KEY')) {
       console.warn('[Database] Firebase Config not yet configured. Operating with local store.');
       return false;
     }
@@ -104,7 +103,7 @@ const Database = (() => {
     if (isFirebaseReady && db) {
       try {
         const snap = await db.collection('settings').doc('general').get();
-        if (snap.exists) return snap.data();
+        if (snap.exists) return { ...DEFAULT_DATA.settings, ...snap.data() };
       } catch (err) {
         console.warn('[Database] Firestore settings read failed, using local fallback:', err.message);
       }
@@ -133,9 +132,9 @@ const Database = (() => {
       try {
         const snap = await db.collection('sections').get();
         if (!snap.empty) {
-          const sections = {};
+          const sections = { ...DEFAULT_DATA.sections };
           snap.forEach(doc => {
-            sections[doc.id] = doc.data();
+            sections[doc.id] = { ...sections[doc.id], ...doc.data() };
           });
           return sections;
         }
@@ -175,35 +174,22 @@ const Database = (() => {
   // 3. GENERIC COLLECTION CRUD (Projects, Crafts, Materials, etc.)
   // ─────────────────────────────────────────────────────────────
   async function getCollection(colName) {
-    if (isFirebaseReady && db) {
+    if (db) {
       try {
-        const snap = await db.collection(colName).orderBy('order', 'asc').get();
-        if (!snap.empty) {
-          return snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        }
-      } catch (err) {
-        // Fallback without orderBy if index not yet generated
-        try {
-          const snap = await db.collection(colName).get();
-          if (!snap.empty) {
-            const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            return list.sort((a, b) => (a.order || 0) - (b.order || 0));
-          }
-        } catch (e) {
-          console.warn(`[Database] Firestore collection [${colName}] read failed:`, e.message);
-        }
+        const snap = await db.collection(colName).get();
+        return mergeCmsCollection(colName, snap.docs.map(doc => ({ id: doc.id, data: doc.data() })));
+      } catch (error) {
+        console.warn('[Database] Unable to read ' + colName, error.message);
       }
     }
-    const local = getLocalData();
-    const list = local[colName] || [];
-    return list.sort((a, b) => (a.order || 0) - (b.order || 0));
+    return mergeCmsCollection(colName, []);
   }
 
   async function getDoc(colName, id) {
     if (isFirebaseReady && db) {
       try {
         const snap = await db.collection(colName).doc(id).get();
-        if (snap.exists) return { id: snap.id, ...snap.data() };
+        if (snap.exists) return { ...DEFAULT_DATA[colName]?.find(item => item.id === (snap.data().id || id)), ...snap.data(), id: snap.id };
       } catch (err) {}
     }
     const local = getLocalData();
@@ -252,7 +238,12 @@ const Database = (() => {
 
   async function deleteDoc(colName, id) {
     if (isFirebaseReady && db) {
-      await db.collection(colName).doc(id).delete();
+      const ref = db.collection(colName).doc(id);
+      const snap = await ref.get();
+      const data = snap.exists ? snap.data() : {};
+      const original = DEFAULT_DATA[colName]?.find(item => item.id === id || item.id === data.id || (data.slug && data.slug === item.slug));
+      if (original) await ref.set({ id: original.id, deleted: true });
+      else await ref.delete();
       await addAuditLog('Delete', colName, `Deleted record [${id}]`);
       return true;
     }
@@ -295,32 +286,10 @@ const Database = (() => {
   }
 
   async function createEnquiry(payload) {
-    const data = {
-      ...payload,
-      status: 'new',
-      createdAt: new Date().toISOString(),
-    };
-
-    if (isFirebaseReady && db) {
-      try {
-        const ref = await db.collection('enquiries').add({
-          ...payload,
-          status: 'new',
-          createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-        });
-        return { id: ref.id, ...data };
-      } catch (err) {
-        console.warn('[Database] Could not save enquiry to Firestore:', err.message);
-      }
-    }
-
-    const local = getLocalData();
-    if (!local.enquiries) local.enquiries = [];
-    const id = `enq-${Date.now()}`;
-    const doc = { id, ...data };
-    local.enquiries.unshift(doc);
-    saveLocalData(local);
-    return doc;
+    if (!db) throw new Error('The enquiry service is unavailable.');
+    const data = { ...payload, status: 'new', createdAt: firebase.firestore.FieldValue.serverTimestamp() };
+    const ref = await db.collection('enquiries').add(data);
+    return { ...data, id: ref.id };
   }
 
   async function updateEnquiryStatus(id, status) {
@@ -397,93 +366,30 @@ const Database = (() => {
   }
 
   async function uploadMedia(file, category = 'general', altText = '') {
-    const filename = file.name;
-    const cleanAlt = altText || filename.split('.')[0];
-    const timestamp = Date.now();
-
-    // 1. If ImageKit service is present, upload directly to ImageKit
-    if (typeof ImageKitService !== 'undefined' && ImageKitService.getPublicKey()) {
-      const ikResult = await ImageKitService.uploadFile(file, {
-        fileName: filename,
-        folder: '/heritage',
-      });
-
-      const mediaDoc = {
-        filename: ikResult.name || filename,
-        originalName: filename,
-        url: ikResult.url,
-        thumbnailUrl: ikResult.thumbnailUrl || ikResult.url,
-        fileId: ikResult.fileId,
-        size: ikResult.size || file.size,
-        mimeType: file.type || 'image/jpeg',
-        altText: cleanAlt,
-        category,
-        provider: 'imagekit',
-        createdAt: isFirebaseReady && db ? firebase.firestore.FieldValue.serverTimestamp() : new Date().toISOString(),
-      };
-
-      if (isFirebaseReady && db) {
-        const docRef = await db.collection('media').add(mediaDoc);
-        await addAuditLog('Upload', 'Media', `Uploaded image [${filename}] to ImageKit CDN`);
-        return { id: docRef.id, _id: docRef.id, ...mediaDoc };
-      }
-
-      const local = getLocalData();
-      if (!local.media) local.media = [];
-      const item = { id: `media-${timestamp}`, _id: `media-${timestamp}`, ...mediaDoc };
-      local.media.unshift(item);
-      saveLocalData(local);
-      return item;
-    }
-
-    // Local / Offline fallback: Convert file to local object URL or Base64
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const id = `media-${timestamp}`;
-        const item = {
-          id,
-          _id: id,
-          filename,
-          originalName: filename,
-          url: e.target.result,
-          mimeType: file.type,
-          size: file.size,
-          altText: cleanAlt,
-          category,
-          provider: 'local',
-          createdAt: new Date().toISOString(),
-        };
-        const local = getLocalData();
-        if (!local.media) local.media = [];
-        local.media.unshift(item);
-        saveLocalData(local);
-        resolve(item);
-      };
-      reader.readAsDataURL(file);
-    });
+    if (!db || !auth?.currentUser) throw new Error('Sign in to upload media.');
+    const result = await ImageKitService.uploadFile(file);
+    const mediaDoc = {
+      filename: result.name || file.name,
+      originalName: file.name,
+      url: result.url,
+      thumbnailUrl: result.thumbnailUrl || result.url,
+      fileId: result.fileId,
+      size: result.size || file.size,
+      mimeType: file.type,
+      altText: altText || file.name.replace(/\.[^.]+$/, ''),
+      category,
+      provider: 'imagekit',
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    };
+    const ref = await db.collection('media').add(mediaDoc);
+    await addAuditLog('Upload', 'Media', 'Uploaded ' + mediaDoc.filename);
+    return { ...mediaDoc, id: ref.id, _id: ref.id };
   }
 
   async function deleteMedia(id) {
-    if (isFirebaseReady && db) {
-      const doc = await db.collection('media').doc(id).get();
-      if (doc.exists) {
-        const data = doc.data();
-        if (data.fileId && typeof ImageKitService !== 'undefined') {
-          await ImageKitService.deleteFile(data.fileId);
-        }
-        await db.collection('media').doc(id).delete();
-        await addAuditLog('Delete', 'Media', `Deleted media file [${data.filename || id}]`);
-      }
-      return true;
-    }
-
-    const local = getLocalData();
-    if (local.media) {
-      local.media = local.media.filter(m => m.id !== id && m._id !== id);
-      saveLocalData(local);
-    }
-    return true;
+    if (!db || !auth?.currentUser) throw new Error('Sign in to remove media.');
+    await db.collection('media').doc(id).delete();
+    await addAuditLog('Delete', 'Media', 'Removed media library entry ' + id);
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -665,7 +571,7 @@ const Database = (() => {
       try {
         return db.collection('settings').doc('general').onSnapshot(doc => {
           if (doc.exists) {
-            callback(doc.data());
+            callback({ ...DEFAULT_DATA.settings, ...doc.data() });
           } else {
             callback(getLocalData().settings || {});
           }
@@ -684,9 +590,9 @@ const Database = (() => {
     if (isFirebaseReady && db) {
       try {
         return db.collection('sections').onSnapshot(snap => {
-          const sections = {};
+          const sections = { ...DEFAULT_DATA.sections };
           snap.forEach(doc => {
-            sections[doc.id] = doc.data();
+            sections[doc.id] = { ...sections[doc.id], ...doc.data() };
           });
           callback(sections);
         }, err => {
@@ -704,9 +610,7 @@ const Database = (() => {
     if (isFirebaseReady && db) {
       try {
         return db.collection(colName).onSnapshot(snap => {
-          const list = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-          list.sort((a, b) => (a.order || 0) - (b.order || 0));
-          callback(list);
+          if (snap.size) callback(mergeCmsCollection(colName, snap.docs.map(doc => ({ id: doc.id, data: doc.data() }))));
         }, err => {
           console.warn(`[Database Realtime] Collection [${colName}] listener notice:`, err.message);
           if (onError) onError(err);

@@ -1,155 +1,76 @@
-/**
- * Rathore Heritage Developers — Secure Firebase Authentication Service
- * Zero-server BaaS authentication backed by Google Firebase Auth.
- * Enforces real cryptographic sessions & Firebase Security Rules on Firestore.
- */
-
 const Auth = (() => {
-  let currentUser = null;
+  const adminUid = 'N5qIoWgku6cbbzDMUcVUCj1jAUA2';
+  const approvedEmails = ['admin@rathoreheritage.com', 'rathoreheritagedevelopers@gmail.com'];
+  let profile = null;
 
-  function getUser() {
-    if (typeof firebase !== 'undefined' && firebase.auth) {
-      const fbUser = firebase.auth().currentUser;
-      if (fbUser) {
-        return {
-          uid: fbUser.uid,
-          email: fbUser.email,
-          username: fbUser.email ? fbUser.email.split('@')[0] : 'admin',
-          role: 'admin',
-        };
-      }
-    }
-    try {
-      const u = localStorage.getItem('rhd_admin_user');
-      return u ? JSON.parse(u) : null;
-    } catch {
-      return null;
-    }
+  function service() {
+    return Database.isConfigured() ? firebase.auth() : null;
   }
 
-  function setUser(user) {
-    if (user) {
-      // Security: Store strictly public profile metadata, never passwords
-      const safeProfile = {
-        uid: user.uid,
-        email: user.email,
-        username: user.username || (user.email ? user.email.split('@')[0] : 'admin'),
-        role: user.role || 'admin',
-        lastLogin: user.lastLogin || new Date().toISOString(),
-      };
-      localStorage.setItem('rhd_admin_user', JSON.stringify(safeProfile));
-    } else {
-      localStorage.removeItem('rhd_admin_user');
+  async function authorize(user) {
+    const { claims } = await user.getIdTokenResult();
+    if (user.uid !== adminUid && claims.admin !== true && claims.role !== 'admin' &&
+        !(claims.email_verified === true && approvedEmails.includes(claims.email))) {
+      await service().signOut();
+      throw new Error('This Firebase account does not have administrator access.');
     }
-  }
-
-  function isAuthenticated() {
-    if (typeof firebase !== 'undefined' && firebase.auth && Database.isConfigured()) {
-      return !!firebase.auth().currentUser;
-    }
-    return false;
+    profile = { uid: user.uid, email: user.email, username: user.email?.split('@')[0] || 'admin', role: 'admin' };
+    return profile;
   }
 
   async function login(email, password) {
-    if (!email || !password) {
-      throw new Error('Please enter both email and password.');
-    }
-
-    // Authenticate via Firebase Authentication
-    if (typeof firebase !== 'undefined' && firebase.auth && Database.isConfigured()) {
-      try {
-        const userCredential = await firebase.auth().signInWithEmailAndPassword(email, password);
-        const fbUser = userCredential.user;
-        const profile = {
-          uid: fbUser.uid,
-          email: fbUser.email,
-          username: fbUser.email ? fbUser.email.split('@')[0] : 'admin',
-          role: 'admin',
-          lastLogin: new Date().toISOString(),
-        };
-        setUser(profile);
-        currentUser = profile;
-        return profile;
-      } catch (err) {
-        console.error('[Firebase Auth Login Error]', err);
-        let msg = err.message;
-        if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
-          msg = 'Invalid email or password. Please verify your admin credentials in Firebase Console.';
-        } else if (err.code === 'auth/too-many-requests') {
-          msg = 'Access temporarily disabled due to many failed attempts. Try again later or reset password.';
-        } else if (err.code === 'auth/invalid-email') {
-          msg = 'The email address format is invalid.';
-        }
-        throw new Error(msg);
+    const auth = service();
+    if (!auth) throw new Error('Firebase Authentication is unavailable.');
+    try {
+      const { user } = await auth.signInWithEmailAndPassword(email.trim(), password);
+      return await authorize(user);
+    } catch (error) {
+      if (['auth/user-not-found', 'auth/wrong-password', 'auth/invalid-credential', 'auth/invalid-login-credentials'].includes(error.code)) {
+        throw new Error('Invalid email or password.');
       }
+      throw error;
     }
+  }
 
-    throw new Error('Firebase Authentication is not configured or ready. Please verify your Firebase connection.');
+  async function checkSession() {
+    const auth = service();
+    if (!auth) return false;
+    return new Promise(resolve => {
+      const unsubscribe = auth.onAuthStateChanged(async user => {
+        unsubscribe();
+        try {
+          resolve(!!user && !!(await authorize(user)));
+        } catch {
+          profile = null;
+          resolve(false);
+        }
+      }, () => resolve(false));
+    });
   }
 
   async function logout() {
-    if (typeof firebase !== 'undefined' && firebase.auth) {
-      try {
-        await firebase.auth().signOut();
-      } catch (e) {}
-    }
-    setUser(null);
-    currentUser = null;
+    await service()?.signOut();
+    profile = null;
     window.location.hash = '#login';
     window.dispatchEvent(new Event('hashchange'));
   }
 
-  async function checkSession() {
-    if (typeof firebase !== 'undefined' && firebase.auth && Database.isConfigured()) {
-      return new Promise((resolve) => {
-        const unsubscribe = firebase.auth().onAuthStateChanged((fbUser) => {
-          unsubscribe();
-          if (fbUser) {
-            const profile = {
-              uid: fbUser.uid,
-              email: fbUser.email,
-              username: fbUser.email ? fbUser.email.split('@')[0] : 'admin',
-              role: 'admin',
-            };
-            setUser(profile);
-            currentUser = profile;
-            resolve(true);
-          } else {
-            setUser(null);
-            currentUser = null;
-            resolve(false);
-          }
-        });
-      });
-    }
-
-    return isAuthenticated();
-  }
-
-  async function changePassword(newPassword) {
-    if (typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser) {
-      await firebase.auth().currentUser.updatePassword(newPassword);
-      return true;
-    }
-    throw new Error('To change passwords in cloud production, connect Firebase Authentication.');
+  async function changePassword(password) {
+    if (!isAuthenticated()) throw new Error('Sign in to change your password.');
+    await service().currentUser.updatePassword(password);
+    return true;
   }
 
   async function sendPasswordReset(email) {
-    if (typeof firebase !== 'undefined' && firebase.auth && Database.isConfigured()) {
-      await firebase.auth().sendPasswordResetEmail(email);
-      return true;
-    }
-    throw new Error('Password reset requires active Firebase Authentication setup.');
+    const auth = service();
+    if (!auth) throw new Error('Firebase Authentication is unavailable.');
+    await auth.sendPasswordResetEmail(email.trim());
+    return true;
   }
 
-  return {
-    getUser,
-    setUser,
-    isAuthenticated,
-    login,
-    logout,
-    checkSession,
-    changePassword,
-    sendPasswordReset,
-  };
+  function isAuthenticated() {
+    return !!profile && service()?.currentUser?.uid === profile.uid;
+  }
+
+  return { getUser: () => isAuthenticated() ? profile : null, isAuthenticated, login, logout, checkSession, changePassword, sendPasswordReset };
 })();

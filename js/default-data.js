@@ -513,3 +513,15 @@ if (typeof module !== 'undefined' && module.exports) {
 if (typeof window !== 'undefined') {
   window.DEFAULT_DATA = DEFAULT_DATA;
 }
+
+function mergeCmsCollection(colName, records) {
+  const items = new Map((DEFAULT_DATA[colName] || []).map(item => [item.id, { ...item }]));
+  for (const { id, data } of records) {
+    const key = data.id || id;
+    const existingKey = items.has(key) ? key : Array.from(items).find(([, item]) => data.slug && item.slug === data.slug)?.[0];
+    const previous = items.get(existingKey);
+    if (existingKey) items.delete(existingKey);
+    if (!data.deleted) items.set(key, { ...previous, ...data, id });
+  }
+  return Array.from(items.values()).sort((a, b) => (a.order || 0) - (b.order || 0));
+}

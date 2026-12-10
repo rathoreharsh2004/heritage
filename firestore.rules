@@ -14,15 +14,15 @@ service cloud.firestore {
     function isAdmin() {
       return isAuthenticated() && (
         // 1. Verified Firebase Custom Claims
-        request.auth.token.admin == true ||
-        request.auth.token.role == 'admin' ||
+        request.auth.token.get('admin', false) == true ||
+        request.auth.token.get('role', '') == 'admin' ||
         // 2. Principal Administrator UID allowlist
         request.auth.uid in [
           'N5qIoWgku6cbbzDMUcVUCj1jAUA2' // Rathore Heritage Administrator UID
         ] ||
         // 3. Trusted Administrator Email allowlist
-        (request.auth.token.email != null &&
-         request.auth.token.email in [
+        (request.auth.token.get('email_verified', false) == true &&
+         request.auth.token.get('email', '') in [
            'admin@rathoreheritage.com',
            'rathoreheritagedevelopers@gmail.com'
          ])
@@ -83,15 +83,27 @@ service cloud.firestore {
     }
 
     match /media/{docId} {
-      allow read: if true;
+      allow read: if isAdmin();
       allow write: if isAdmin();
     }
 
     // ─────────────────────────────────────────────────────────────
     // 2. CLIENT ENQUIRIES (Public Create, Admin-Only Read/Update/Delete)
     // ─────────────────────────────────────────────────────────────
+    function validEnquiry(data) {
+      let fields = ['name', 'phone', 'email', 'projectType', 'message', 'source', 'status', 'createdAt'];
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.matches('[+0-9 ()-]{7,32}') &&
+        data.email is string && data.email.size() <= 254 &&
+        data.projectType is string && data.projectType.size() <= 120 &&
+        data.message is string && data.message.size() <= 3000 &&
+        data.source in ['Consultancy Form', 'Enquiry Form'] &&
+        data.status == 'new' && data.createdAt == request.time;
+    }
+
     match /enquiries/{docId} {
-      allow create: if true;
+      allow create: if validEnquiry(request.resource.data);
       allow read, update, delete: if isAdmin();
     }
 
@@ -99,7 +111,7 @@ service cloud.firestore {
     // 3. SYSTEM AUDIT LOGS (Admin-Only Read/Write)
     // ─────────────────────────────────────────────────────────────
     match /auditLogs/{docId} {
-      allow read, write: if isAdmin();
+      allow read, create: if isAdmin();
     }
 
     // ─────────────────────────────────────────────────────────────

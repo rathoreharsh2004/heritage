@@ -16,11 +16,16 @@ const App = (() => {
   }
 
   // Toast Notification System
+  function escapeHtml(value) {
+    const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return String(value ?? '').replace(/[&<>"']/g, character => entities[character]);
+  }
+
   function showToast(message, type = 'info') {
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
     const icon = type === 'success' ? 'circle-check' : type === 'danger' ? 'triangle-exclamation' : 'circle-info';
-    toast.innerHTML = `<i class="fa-solid fa-${icon}"></i> <span>${message}</span>`;
+    toast.innerHTML = `<i class="fa-solid fa-${icon}"></i> <span>${escapeHtml(message)}</span>`;
     document.body.appendChild(toast);
     setTimeout(() => {
       toast.style.animation = 'fadeOut 0.3s forwards';
@@ -33,7 +38,10 @@ const App = (() => {
   // ─────────────────────────────────────────────────────────────
   let activeMediaCallback = null;
 
-  function openMediaPicker(onSelect) {
+  let mediaPickerType;
+
+  function openMediaPicker(onSelect, type) {
+    mediaPickerType = type;
     activeMediaCallback = onSelect;
     const modal = document.getElementById('mediaPickerModal');
     modal.classList.add('active');
@@ -51,7 +59,7 @@ const App = (() => {
     grid.innerHTML = '<div style="padding:20px; color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Loading media files...</div>';
 
     try {
-      const media = await Database.getMedia(search, category);
+      const media = (await Database.getMedia(search, category)).filter(item => !mediaPickerType || item.mimeType?.startsWith(mediaPickerType + '/'));
       if (!media || media.length === 0) {
         grid.innerHTML = '<div style="padding:20px; color:var(--text-muted);">No media files found. Upload a new file above.</div>';
         return;
@@ -64,11 +72,11 @@ const App = (() => {
         const isVideo = (m.mimeType && m.mimeType.startsWith('video')) || (m.filename && m.filename.endsWith('.mp4'));
         const displaySrc = resolveAdminAsset(m.url || m.filename);
         item.innerHTML = `
-          ${isVideo 
-            ? `<video src="${displaySrc}" preload="metadata"></video>` 
-            : `<img src="${displaySrc}" alt="${m.altText || m.filename}">`
+          ${isVideo
+            ? `<video src="${escapeHtml(displaySrc)}" preload="metadata"></video>`
+            : `<img src="${escapeHtml(displaySrc)}" alt="${escapeHtml(m.altText || m.filename)}">`
           }
-          <div class="media-item-info">${m.filename}</div>
+          <div class="media-item-info">${escapeHtml(m.filename)}</div>
         `;
         item.addEventListener('click', () => {
           if (activeMediaCallback) {
@@ -80,7 +88,7 @@ const App = (() => {
         grid.appendChild(item);
       });
     } catch (err) {
-      grid.innerHTML = `<div style="padding:20px; color:var(--danger);">Failed to load media: ${err.message}</div>`;
+      grid.innerHTML = `<div style="padding:20px; color:var(--danger);">Failed to load media: ${escapeHtml(err.message)}</div>`;
     }
   }
 
@@ -90,7 +98,13 @@ const App = (() => {
 
     showToast(`Uploading ${file.name} to ImageKit...`, 'info');
     try {
-      await Database.uploadMedia(file, 'general', file.name.split('.')[0]);
+      if (mediaPickerType && !file.type.startsWith(mediaPickerType + '/')) throw new Error('Choose an appropriate ' + mediaPickerType + ' file.');
+      const selected = activeMediaCallback;
+      const item = await Database.uploadMedia(file);
+      if (selected && selected === activeMediaCallback) {
+        selected(item.url, item.url);
+        closeMediaPicker();
+      }
       showToast('Media uploaded to ImageKit successfully!', 'success');
       await loadMediaPickerItems();
     } catch (err) {
@@ -131,7 +145,7 @@ const App = (() => {
     });
 
     // Update topbar title
-    const activeNav = document.querySelector(`.nav-item[href="#${hash}"]`);
+    const activeNav = Array.from(document.querySelectorAll('.nav-item')).find(link => link.hash === '#' + hash);
     const topTitle = document.getElementById('pageTitle');
     if (topTitle && activeNav) {
       topTitle.textContent = activeNav.textContent.trim();
@@ -148,7 +162,7 @@ const App = (() => {
       body.innerHTML = `
         <div class="card" style="border-color:var(--danger);">
           <h3 style="color:var(--danger);"><i class="fa-solid fa-circle-exclamation"></i> Error loading view</h3>
-          <p style="margin-top:8px; color:var(--text-muted);">${err.message}</p>
+          <p style="margin-top:8px; color:var(--text-muted);">${escapeHtml(err.message)}</p>
           <button class="btn btn-primary btn-sm" style="margin-top:16px;" onclick="window.location.reload()">Retry</button>
         </div>
       `;
@@ -186,8 +200,8 @@ const App = (() => {
         </form>
         <div style="margin-top:24px; padding-top:14px; border-top:1px solid var(--border-color); font-size:12px; color:var(--text-muted); display:flex; justify-content:space-between; align-items:center;">
           <span>
-            ${isConnected 
-              ? `<span style="color:#22c55e;"><i class="fa-solid fa-cloud-bolt"></i> Firebase: ${projectId}</span>` 
+            ${isConnected
+              ? `<span style="color:#22c55e;"><i class="fa-solid fa-cloud-bolt"></i> Firebase: ${projectId}</span>`
               : `<span style="color:var(--primary);"><i class="fa-solid fa-hard-drive"></i> Local / Demo Mode</span>`
             }
           </span>
@@ -267,7 +281,7 @@ const App = (() => {
     container.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:12px;">
         <div style="font-size:13px; color:var(--text-muted);">
-          Architecture: <strong style="color:var(--primary-light);">Zero-Server GitHub Pages</strong> &bull; 
+          Architecture: <strong style="color:var(--primary-light);">Zero-Server GitHub Pages</strong> &bull;
           Storage: <strong>${isCloud ? 'Cloud Firestore & ImageKit CDN' : 'Local / Offline Store'}</strong>
         </div>
         <div style="display:flex; gap:10px;">
@@ -336,10 +350,10 @@ const App = (() => {
                 <tbody>
                   ${recentEnquiries.map(e => `
                     <tr>
-                      <td><strong>${e.name}</strong><br><small style="color:var(--text-muted);">${e.phone}</small></td>
-                      <td><span class="badge badge-info">${e.projectType || 'General'}</span></td>
+                      <td><strong>${escapeHtml(e.name)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(e.phone)}</small></td>
+                      <td><span class="badge badge-info">${escapeHtml(e.projectType || 'General')}</span></td>
                       <td><small style="color:var(--text-muted);">${new Date(e.createdAt).toLocaleDateString()}</small></td>
-                      <td><span class="badge badge-${e.status === 'new' ? 'warning' : 'success'}">${e.status}</span></td>
+                      <td><span class="badge badge-${e.status === 'new' ? 'warning' : 'success'}">${escapeHtml(e.status)}</span></td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -411,39 +425,39 @@ const App = (() => {
           <div class="form-grid">
             <div class="form-group">
               <label class="form-label">Company Name</label>
-              <input type="text" class="form-control" name="companyName" value="${s.companyName || ''}">
+              <input type="text" class="form-control" name="companyName" value="${escapeHtml(s.companyName || '')}">
             </div>
             <div class="form-group">
               <label class="form-label">Brand Tagline</label>
-              <input type="text" class="form-control" name="tagline" value="${s.tagline || ''}">
+              <input type="text" class="form-control" name="tagline" value="${escapeHtml(s.tagline || '')}">
             </div>
             <div class="form-group">
               <label class="form-label">Brand Logo</label>
               <div class="image-picker-field">
                 <img src="${resolveAdminAsset(s.logo || 'logo.PNG')}" class="image-preview-thumb" id="logoPreview">
-                <input type="text" class="form-control" name="logo" id="logoInput" value="${s.logo || ''}">
+                <input type="text" class="form-control" name="logo" id="logoInput" value="${escapeHtml(s.logo || '')}">
                 <button type="button" class="btn btn-secondary btn-sm" onclick="App.openMediaPicker((fn, url) => { document.getElementById('logoInput').value = fn; document.getElementById('logoPreview').src = url; })">Browse</button>
               </div>
             </div>
             <div class="form-group">
               <label class="form-label">Primary Phone (Call & Floating)</label>
-              <input type="text" class="form-control" name="primaryPhone" value="${s.primaryPhone || ''}">
+              <input type="text" class="form-control" name="primaryPhone" value="${escapeHtml(s.primaryPhone || '')}">
             </div>
             <div class="form-group">
               <label class="form-label">Secondary Phone</label>
-              <input type="text" class="form-control" name="secondaryPhone" value="${s.secondaryPhone || ''}">
+              <input type="text" class="form-control" name="secondaryPhone" value="${escapeHtml(s.secondaryPhone || '')}">
             </div>
             <div class="form-group">
               <label class="form-label">WhatsApp Number (Digits only, with country code)</label>
-              <input type="text" class="form-control" name="whatsappNumber" value="${s.whatsappNumber || ''}">
+              <input type="text" class="form-control" name="whatsappNumber" value="${escapeHtml(s.whatsappNumber || '')}">
             </div>
             <div class="form-group">
               <label class="form-label">Official Email</label>
-              <input type="email" class="form-control" name="email" value="${s.email || ''}">
+              <input type="email" class="form-control" name="email" value="${escapeHtml(s.email || '')}">
             </div>
             <div class="form-group">
               <label class="form-label">Instagram Profile URL</label>
-              <input type="url" class="form-control" name="instagramUrl" value="${s.instagramUrl || ''}">
+              <input type="url" class="form-control" name="instagramUrl" value="${escapeHtml(s.instagramUrl || '')}">
             </div>
             <div class="form-group full-width">
               <label class="form-label">Office Address</label>
@@ -451,15 +465,15 @@ const App = (() => {
             </div>
             <div class="form-group full-width">
               <label class="form-label">Footer Brand Narrative</label>
-              <textarea class="form-control" name="footerDescription">${s.footerDescription || ''}</textarea>
+              <textarea class="form-control" name="footerDescription">${escapeHtml(s.footerDescription || '')}</textarea>
             </div>
             <div class="form-group">
               <label class="form-label">Copyright Credit</label>
-              <input type="text" class="form-control" name="copyrightCredit" value="${s.copyrightCredit || ''}">
+              <input type="text" class="form-control" name="copyrightCredit" value="${escapeHtml(s.copyrightCredit || '')}">
             </div>
             <div class="form-group">
               <label class="form-label">Preloader Title</label>
-              <input type="text" class="form-control" name="preloaderTitle" value="${s.preloaderTitle || ''}">
+              <input type="text" class="form-control" name="preloaderTitle" value="${escapeHtml(s.preloaderTitle || '')}">
             </div>
           </div>
         </form>
@@ -484,7 +498,15 @@ const App = (() => {
   // 4. SECTIONS CONTENT MANAGER (Hero, Legacy, Consultancy, etc.)
   // ─────────────────────────────────────────────────────────────
   async function renderSections(container) {
-    const secObj = (await Database.getSections()) || {};
+    const [savedSections, page] = await Promise.all([
+      Database.getSections(),
+      fetch('../index.html').then(response => {
+        if (!response.ok) throw new Error('Unable to load the public page fields.');
+        return response.text();
+      }),
+    ]);
+    const { siteCopy = {}, ...sectionsFromCloud } = savedSections;
+    const secObj = { ...DEFAULT_DATA.sections, ...sectionsFromCloud };
     const friendlyTitles = {
       hero: 'Hero Section (Main Banner)',
       legacy: 'Raj Virasat (About / Legacy)',
@@ -497,7 +519,9 @@ const App = (() => {
       darbarGalleryHeader: 'Darbar Gallery Header',
       whyRhd: 'Why Choose RHD (Below Darbar Gallery)',
       approach: 'Approach & Principles',
-      servicesHeader: 'What We Offer (Services Header)'
+      servicesHeader: 'What We Offer (Services Header)',
+      reviewsHeader: 'Reviews Header',
+      contactHeader: 'Contact Header'
     };
     const sections = Object.entries(secObj).map(([sectionKey, data]) => ({
       sectionKey,
@@ -525,6 +549,59 @@ const App = (() => {
         `).join('')}
       </div>
     `;
+
+    const publicPage = new DOMParser().parseFromString(page, 'text/html');
+    for (const [title, fields] of SiteCopy.fields(publicPage)) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const form = document.createElement('form');
+      form.className = 'form-grid';
+      const heading = document.createElement('h3');
+      heading.className = 'card-title';
+      heading.textContent = title;
+      card.append(heading, form);
+      for (const { key, value, media } of fields) {
+        const label = document.createElement('label');
+        label.className = 'form-group';
+        label.textContent = key.replaceAll('-', ' ');
+        const input = document.createElement('input');
+        input.className = 'form-control';
+        input.name = key;
+        input.value = siteCopy[key] ?? value;
+        input.defaultValue = input.value;
+        label.append(input);
+        if (media) {
+          const browse = document.createElement('button');
+          browse.type = 'button';
+          browse.className = 'btn btn-secondary btn-sm';
+          browse.textContent = 'Browse';
+          browse.onclick = () => openMediaPicker(url => { input.value = url; }, key.includes('poster') ? 'image' : 'video');
+          label.append(browse);
+        }
+        form.append(label);
+      }
+      const save = document.createElement('button');
+      save.className = 'btn btn-primary btn-sm';
+      save.textContent = 'Save Changes';
+      form.append(save);
+      form.onsubmit = async event => {
+        event.preventDefault();
+        const changed = Object.fromEntries(Array.from(form.querySelectorAll('input')).filter(input =>
+          input.value !== input.defaultValue).map(input => [input.name, input.value]));
+        if (!Object.keys(changed).length) return;
+        save.disabled = true;
+        try {
+          await Database.saveSection('siteCopy', changed);
+          for (const [key, value] of Object.entries(changed)) form.elements[key].defaultValue = value;
+          showToast(title + ' saved', 'success');
+        } catch (error) {
+          showToast(error.message, 'danger');
+        } finally {
+          save.disabled = false;
+        }
+      };
+      container.firstElementChild.append(card);
+    }
   }
 
   function renderSectionFormFields(sec) {
@@ -532,26 +609,26 @@ const App = (() => {
     let html = '';
 
     if (d.kicker !== undefined) {
-      html += `<div class="form-group full-width"><label class="form-label">Hero Kicker</label><input type="text" class="form-control" data-key="kicker" value="${d.kicker || ''}"></div>`;
+      html += `<div class="form-group full-width"><label class="form-label">Hero Kicker</label><input type="text" class="form-control" data-key="kicker" value="${escapeHtml(d.kicker || '')}"></div>`;
     }
     if (d.eyebrow !== undefined) {
-      html += `<div class="form-group"><label class="form-label">Eyebrow</label><input type="text" class="form-control" data-key="eyebrow" value="${d.eyebrow || ''}"></div>`;
+      html += `<div class="form-group"><label class="form-label">Eyebrow</label><input type="text" class="form-control" data-key="eyebrow" value="${escapeHtml(d.eyebrow || '')}"></div>`;
     }
     if (d.heading !== undefined) {
       const headingVal = (d.heading || '').replace(/"/g, '&quot;');
       html += `<div class="form-group"><label class="form-label">Heading</label><input type="text" class="form-control" data-key="heading" value="${headingVal}"></div>`;
     }
     if (d.quote !== undefined) {
-      html += `<div class="form-group"><label class="form-label">Quote</label><input type="text" class="form-control" data-key="quote" value="${d.quote || ''}"></div>`;
+      html += `<div class="form-group"><label class="form-label">Quote</label><input type="text" class="form-control" data-key="quote" value="${escapeHtml(d.quote || '')}"></div>`;
     }
     if (d.intro !== undefined) {
-      html += `<div class="form-group full-width"><label class="form-label">Intro Description</label><textarea class="form-control" data-key="intro">${d.intro || ''}</textarea></div>`;
+      html += `<div class="form-group full-width"><label class="form-label">Intro Description</label><textarea class="form-control" data-key="intro">${escapeHtml(d.intro || '')}</textarea></div>`;
     }
     if (d.description !== undefined && typeof d.description === 'string') {
-      html += `<div class="form-group full-width"><label class="form-label">Description</label><textarea class="form-control" data-key="description">${d.description || ''}</textarea></div>`;
+      html += `<div class="form-group full-width"><label class="form-label">Description</label><textarea class="form-control" data-key="description">${escapeHtml(d.description || '')}</textarea></div>`;
     }
     if (d.signature !== undefined) {
-      html += `<div class="form-group"><label class="form-label">Signature / Tagline</label><input type="text" class="form-control" data-key="signature" value="${d.signature || ''}"></div>`;
+      html += `<div class="form-group"><label class="form-label">Signature / Tagline</label><input type="text" class="form-control" data-key="signature" value="${escapeHtml(d.signature || '')}"></div>`;
     }
     if (d.image !== undefined) {
       html += `
@@ -566,13 +643,13 @@ const App = (() => {
       `;
     }
     if (d.videoSrc !== undefined) {
-      html += `<div class="form-group"><label class="form-label">Video Background File</label><input type="text" class="form-control" data-key="videoSrc" value="${d.videoSrc || ''}"></div>`;
+      html += `<div class="form-group"><label class="form-label">Video Background File</label><input type="text" class="form-control" data-key="videoSrc" value="${escapeHtml(d.videoSrc || '')}"><button type="button" class="btn btn-secondary btn-sm" onclick="const field = this.previousElementSibling; App.openMediaPicker(url => { field.value = url; }, 'video')">Browse</button></div>`;
     }
     if (d.ctaText !== undefined) {
-      html += `<div class="form-group"><label class="form-label">CTA Button Text</label><input type="text" class="form-control" data-key="ctaText" value="${d.ctaText || ''}"></div>`;
+      html += `<div class="form-group"><label class="form-label">CTA Button Text</label><input type="text" class="form-control" data-key="ctaText" value="${escapeHtml(d.ctaText || '')}"></div>`;
     }
     if (d.ctaLink !== undefined) {
-      html += `<div class="form-group"><label class="form-label">CTA Button Link</label><input type="text" class="form-control" data-key="ctaLink" value="${d.ctaLink || ''}"></div>`;
+      html += `<div class="form-group"><label class="form-label">CTA Button Link</label><input type="text" class="form-control" data-key="ctaLink" value="${escapeHtml(d.ctaLink || '')}"></div>`;
     }
 
     if (Array.isArray(d.paragraphs)) {
@@ -609,7 +686,7 @@ const App = (() => {
               <div style="background:var(--bg-main); border:1px solid var(--border-color); padding:12px; border-radius:6px;">
                 <div style="font-weight:600; font-size:12px; color:var(--primary); margin-bottom:6px;">Card ${c.num || String(idx + 1).padStart(2, '0')}</div>
                 <input type="text" class="form-control card-title-input" data-card-idx="${idx}" data-card-num="${c.num || String(idx + 1).padStart(2, '0')}" placeholder="Card Title" value="${(c.title || '').replace(/"/g, '&quot;')}" style="margin-bottom:8px; font-size:12px; font-weight:600;">
-                <textarea class="form-control card-text-input" data-card-idx="${idx}" placeholder="Card Description" style="min-height:70px; font-size:12px;">${c.text || ''}</textarea>
+                <textarea class="form-control card-text-input" data-card-idx="${idx}" placeholder="Card Description" style="min-height:70px; font-size:12px;">${escapeHtml(c.text || '')}</textarea>
               </div>
             `).join('')}
           </div>
@@ -761,7 +838,7 @@ const App = (() => {
     document.getElementById('crudModalTitle').textContent = `Add New ${title.replace(/\s*\(\d+\)/, '')}`;
 
     const form = document.getElementById('crudForm');
-    form.innerHTML = fields.map(f => renderFormField(f, defaultData[f.name] || '')).join('');
+    form.innerHTML = fields.map(f => renderFormField(f, defaultData[f.name] ?? '')).join('');
 
     const saveBtn = document.getElementById('crudSaveBtn');
     saveBtn.onclick = async () => {
@@ -791,7 +868,7 @@ const App = (() => {
     if (!fieldDef) return;
 
     const form = document.getElementById('crudForm');
-    form.innerHTML = fieldDef.map(f => renderFormField(f, item[f.name])).join('');
+    form.innerHTML = fieldDef.map(f => renderFormField(f, (f.type === 'checkbox' && f.name === 'isActive' ? item[f.name] !== false : item[f.name]))).join('');
 
     const saveBtn = document.getElementById('crudSaveBtn');
     saveBtn.onclick = async () => {
@@ -822,25 +899,25 @@ const App = (() => {
   function renderFormField(field, val) {
     const value = val !== undefined && val !== null ? val : '';
     if (field.type === 'textarea') {
-      return `<div class="form-group full-width"><label class="form-label">${field.label}</label><textarea class="form-control" name="${field.name}">${value}</textarea></div>`;
+      return `<div class="form-group full-width"><label class="form-label">${field.label}</label><textarea class="form-control" name="${field.name}">${escapeHtml(value)}</textarea></div>`;
     }
     if (field.type === 'array-lines') {
       const text = Array.isArray(value) ? value.join('\n\n') : value;
-      return `<div class="form-group full-width"><label class="form-label">${field.label} (Paragraphs separated by blank line)</label><textarea class="form-control" style="min-height:120px;" name="${field.name}">${text}</textarea></div>`;
+      return `<div class="form-group full-width"><label class="form-label">${field.label} (Paragraphs separated by blank line)</label><textarea class="form-control" style="min-height:120px;" name="${field.name}">${escapeHtml(text)}</textarea></div>`;
     }
     if (field.type === 'array-csv') {
       const text = Array.isArray(value) ? value.join(', ') : value;
-      return `<div class="form-group full-width"><label class="form-label">${field.label} (Comma-separated filenames)</label><textarea class="form-control" name="${field.name}">${text}</textarea></div>`;
+      return `<div class="form-group full-width"><label class="form-label">${field.label} (Comma-separated filenames or URLs)</label><textarea class="form-control" name="${field.name}">${escapeHtml(text)}</textarea><button type="button" class="btn btn-secondary btn-sm" onclick="const field = this.previousElementSibling; App.openMediaPicker(url => { field.value = [field.value.trim(), url].filter(Boolean).join(', '); }, 'image')">Add Image</button></div>`;
     }
-    if (field.type === 'image') {
+    if (['image', 'video', 'media'].includes(field.type)) {
       const uid = 'img_' + Math.random().toString(36).slice(2);
       return `
         <div class="form-group">
           <label class="form-label">${field.label}</label>
           <div class="image-picker-field">
-            <img src="${resolveAdminAsset(value || 'logo.PNG')}" class="image-preview-thumb" id="${uid}_thumb">
-            <input type="text" class="form-control" name="${field.name}" id="${uid}_input" value="${value}">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="App.openMediaPicker((fn, url) => { document.getElementById('${uid}_input').value = fn; document.getElementById('${uid}_thumb').src = url; })">Browse</button>
+            ${field.type === 'image' ? `<img src="${escapeHtml(resolveAdminAsset(value || 'logo-header.webp'))}" class="image-preview-thumb" id="${uid}_thumb">` : ''}
+            <input type="text" class="form-control" name="${field.name}" id="${uid}_input" value="${escapeHtml(value)}">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="App.openMediaPicker((fn, url) => { document.getElementById('${uid}_input').value = fn; const preview = document.getElementById('${uid}_thumb'); if (preview) preview.src = url; }, '${field.type === 'media' ? '' : field.type}')">Browse</button>
           </div>
         </div>
       `;
@@ -858,7 +935,7 @@ const App = (() => {
         </div>
       `;
     }
-    return `<div class="form-group"><label class="form-label">${field.label}</label><input type="${field.type || 'text'}" class="form-control" name="${field.name}" value="${value}"></div>`;
+    return `<div class="form-group"><label class="form-label">${field.label}</label><input type="${field.type || 'text'}" class="form-control" name="${field.name}" value="${escapeHtml(value)}"></div>`;
   }
 
   function extractFormData(form, fieldDef) {
@@ -992,7 +1069,7 @@ const App = (() => {
   // Foundation of Heritage (Raw Materials 11 Slides)
   const rawFields = [
     { name: 'type', label: 'Media Type', type: 'select', options: ['image', 'video'] },
-    { name: 'src', label: 'File Source (e.g. raw10.jpeg or raw7.mp4)', type: 'text' },
+    { name: 'src', label: 'Image or Video', type: 'media' },
     { name: 'tagline', label: 'Slide Headline Tagline', type: 'text' },
     { name: 'order', label: 'Display Order', type: 'number' },
     { name: 'isActive', label: 'Active', type: 'checkbox' },
@@ -1123,13 +1200,13 @@ const App = (() => {
                 return `
                   <tr>
                     <td><small style="color:var(--text-muted);">${new Date(enq.createdAt).toLocaleDateString()}</small></td>
-                    <td><strong>${enq.name}</strong></td>
+                    <td><strong>${escapeHtml(enq.name)}</strong></td>
                     <td>
-                      <div><a href="tel:${enq.phone}" style="color:var(--primary); text-decoration:none;">${enq.phone}</a></div>
-                      <small style="color:var(--text-muted);">${enq.email || 'No email'}</small>
+                      <div><a href="tel:${escapeHtml(enq.phone)}" style="color:var(--primary); text-decoration:none;">${escapeHtml(enq.phone)}</a></div>
+                      <small style="color:var(--text-muted);">${escapeHtml(enq.email || 'No email')}</small>
                     </td>
-                    <td><span class="badge badge-info">${enq.projectType || 'General'}</span></td>
-                    <td><small style="display:block; max-width:240px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${enq.message}">${enq.message || '—'}</small></td>
+                    <td><span class="badge badge-info">${escapeHtml(enq.projectType || 'General')}</span></td>
+                    <td><small style="display:block; max-width:240px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(enq.message)}">${escapeHtml(enq.message || '—')}</small></td>
                     <td>
                       <select class="form-control" style="padding:4px 8px; font-size:12px; width:110px;" onchange="App.updateEnquiryStatus('${id}', this.value)">
                         ${['new', 'contacted', 'in-progress', 'closed'].map(st => `<option value="${st}" ${status === st ? 'selected' : ''}>${st.toUpperCase()}</option>`).join('')}
@@ -1157,7 +1234,7 @@ const App = (() => {
       const filtered = await Database.getEnquiries(status);
       const tbody = document.querySelector('.data-table tbody');
       if (tbody) {
-        tbody.innerHTML = filtered.length === 0 
+        tbody.innerHTML = filtered.length === 0
           ? '<tr><td colspan="7" style="text-align:center; color:var(--text-muted);">No enquiries found matching filter.</td></tr>'
           : filtered.map(enq => {
             const id = enq.id || enq._id;
@@ -1165,13 +1242,13 @@ const App = (() => {
             return `
               <tr>
                 <td><small style="color:var(--text-muted);">${new Date(enq.createdAt).toLocaleDateString()}</small></td>
-                <td><strong>${enq.name}</strong></td>
+                <td><strong>${escapeHtml(enq.name)}</strong></td>
                 <td>
-                  <div><a href="tel:${enq.phone}" style="color:var(--primary); text-decoration:none;">${enq.phone}</a></div>
-                  <small style="color:var(--text-muted);">${enq.email || 'No email'}</small>
+                  <div><a href="tel:${escapeHtml(enq.phone)}" style="color:var(--primary); text-decoration:none;">${escapeHtml(enq.phone)}</a></div>
+                  <small style="color:var(--text-muted);">${escapeHtml(enq.email || 'No email')}</small>
                 </td>
-                <td><span class="badge badge-info">${enq.projectType || 'General'}</span></td>
-                <td><small style="display:block; max-width:240px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${enq.message || '—'}</small></td>
+                <td><span class="badge badge-info">${escapeHtml(enq.projectType || 'General')}</span></td>
+                <td><small style="display:block; max-width:240px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(enq.message || '—')}</small></td>
                 <td>
                   <select class="form-control" style="padding:4px 8px; font-size:12px; width:110px;" onchange="App.updateEnquiryStatus('${id}', this.value)">
                     ${['new', 'contacted', 'in-progress', 'closed'].map(s => `<option value="${s}" ${st === s ? 'selected' : ''}>${s.toUpperCase()}</option>`).join('')}
@@ -1219,17 +1296,14 @@ const App = (() => {
           <div>
             <h3 class="card-title">ImageKit Cloud Media Library</h3>
             <p style="font-size:12px; color:var(--text-muted); margin-top:2px;">
-              Global image delivery & transformations powered by ImageKit CDN &bull; 
-              ${isIkConfigured 
-                ? '<span style="color:#22c55e;"><i class="fa-solid fa-circle-check"></i> ImageKit Connected</span>' 
+              Global image delivery & transformations powered by ImageKit CDN &bull;
+              ${isIkConfigured
+                ? '<span style="color:#22c55e;"><i class="fa-solid fa-circle-check"></i> ImageKit uploads enabled</span>'
                 : '<span style="color:var(--warning);"><i class="fa-solid fa-circle-exclamation"></i> ImageKit Setup Pending</span>'
               }
             </p>
           </div>
           <div style="display:flex; gap:10px;">
-            <button class="btn btn-secondary btn-sm" onclick="App.openImageKitSettingsModal()">
-              <i class="fa-solid fa-gear"></i> ImageKit Setup
-            </button>
             <input type="file" id="mediaUploadInput" style="display:none;" onchange="App.handleMediaUpload(this)">
             <button class="btn btn-primary btn-sm" onclick="document.getElementById('mediaUploadInput').click()">
               <i class="fa-solid fa-cloud-arrow-up"></i> Upload Media
@@ -1286,12 +1360,12 @@ const App = (() => {
         const displaySrc = resolveAdminAsset(m.url || m.filename);
 
         item.innerHTML = `
-          ${isVideo 
-            ? `<video src="${displaySrc}" preload="metadata"></video>` 
-            : `<img src="${displaySrc}" alt="${m.altText || m.filename}">`
+          ${isVideo
+            ? `<video src="${escapeHtml(displaySrc)}" preload="metadata"></video>`
+            : `<img src="${escapeHtml(displaySrc)}" alt="${escapeHtml(m.altText || m.filename)}">`
           }
           <div class="media-item-info">
-            <strong>${m.filename}</strong><br>
+            <strong>${escapeHtml(m.filename)}</strong><br>
             <small>${m.size ? (m.size / 1024).toFixed(0) + ' KB' : 'Static Asset'}</small>
           </div>
         `;
@@ -1300,7 +1374,7 @@ const App = (() => {
         grid.appendChild(item);
       });
     } catch (err) {
-      grid.innerHTML = `<p style="color:var(--danger); grid-column:1/-1;">Error loading media: ${err.message}</p>`;
+      grid.innerHTML = `<p style="color:var(--danger); grid-column:1/-1;">Error loading media: ${escapeHtml(err.message)}</p>`;
     }
   }
 
@@ -1324,7 +1398,7 @@ const App = (() => {
     const isVideo = (m.mimeType && m.mimeType.startsWith('video')) || (m.filename && m.filename.endsWith('.mp4'));
     const modalBackdrop = document.getElementById('crudModal');
     modalBackdrop.classList.add('active');
-    document.getElementById('crudModalTitle').textContent = `Media Details: ${m.filename}`;
+    document.getElementById('crudModalTitle').textContent = `Media Details: ${escapeHtml(m.filename)}`;
 
     const displayUrl = resolveAdminAsset(m.url || m.filename);
     const mediaId = m.id || m._id;
@@ -1332,31 +1406,31 @@ const App = (() => {
     const form = document.getElementById('crudForm');
     form.innerHTML = `
       <div style="text-align:center; margin-bottom:16px;">
-        ${isVideo 
-          ? `<video src="${displayUrl}" controls style="max-height:220px; border-radius:var(--radius-sm); max-width:100%;"></video>` 
-          : `<img src="${displayUrl}" style="max-height:220px; border-radius:var(--radius-sm); border:1px solid var(--border-color); max-width:100%;">`
+        ${isVideo
+          ? `<video src="${escapeHtml(displayUrl)}" controls style="max-height:220px; border-radius:var(--radius-sm); max-width:100%;"></video>`
+          : `<img src="${escapeHtml(displayUrl)}" style="max-height:220px; border-radius:var(--radius-sm); border:1px solid var(--border-color); max-width:100%;">`
         }
       </div>
       <div class="form-grid">
         <div class="form-group">
           <label class="form-label">Filename</label>
-          <input type="text" class="form-control" value="${m.filename}" readonly>
+          <input type="text" class="form-control" value="${escapeHtml(m.filename)}" readonly>
         </div>
         <div class="form-group">
           <label class="form-label">Media URL</label>
           <div style="display:flex; gap:8px;">
-            <input type="text" class="form-control" id="mediaUrlVal" value="${displayUrl}" readonly>
+            <input type="text" class="form-control" id="mediaUrlVal" value="${escapeHtml(displayUrl)}" readonly>
             <button type="button" class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('mediaUrlVal').value); showToast('URL copied to clipboard!', 'success');">Copy</button>
           </div>
         </div>
         <div class="form-group">
           <label class="form-label">Alt Text</label>
-          <input type="text" class="form-control" id="mediaAltText" value="${m.altText || ''}">
+          <input type="text" class="form-control" id="mediaAltText" value="${escapeHtml(m.altText || '')}">
         </div>
       </div>
       <div style="display:flex; justify-content:space-between; margin-top:16px;">
         <button type="button" class="btn btn-danger btn-sm" onclick="App.deleteMediaFile('${mediaId}')">
-          <i class="fa-solid fa-trash"></i> Delete Media
+          <i class="fa-solid fa-trash"></i> Remove from Library
         </button>
       </div>
     `;
@@ -1377,10 +1451,10 @@ const App = (() => {
   }
 
   async function deleteMediaFile(id) {
-    if (!confirm('Are you sure you want to delete this media item?')) return;
+    if (!confirm('Remove this entry from the media library? Content that uses the file will retain its URL.')) return;
     try {
       await Database.deleteMedia(id);
-      showToast('Media deleted successfully', 'success');
+      showToast('Media entry removed', 'success');
       document.getElementById('crudModal').classList.remove('active');
       loadMediaLibraryItems();
     } catch (err) {
@@ -1458,57 +1532,6 @@ const App = (() => {
     }
   }
 
-  function openImageKitSettingsModal() {
-    const modalBackdrop = document.getElementById('crudModal');
-    modalBackdrop.classList.add('active');
-    document.getElementById('crudModalTitle').textContent = 'ImageKit CDN Configuration';
-
-    const currentPub = (window.IMAGEKIT_CONFIG && window.IMAGEKIT_CONFIG.publicKey && !window.IMAGEKIT_CONFIG.publicKey.includes('REPLACE_WITH_YOUR')) ? window.IMAGEKIT_CONFIG.publicKey : '';
-    const currentEndpoint = (window.IMAGEKIT_CONFIG && window.IMAGEKIT_CONFIG.urlEndpoint) ? window.IMAGEKIT_CONFIG.urlEndpoint : 'https://ik.imagekit.io/';
-    const currentPriv = (typeof ImageKitService !== 'undefined' ? ImageKitService.getPrivateKey() : '') || '';
-
-    const form = document.getElementById('crudForm');
-    form.innerHTML = `
-      <div style="grid-column:1/-1; background:rgba(197,161,91,0.08); border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:12px; margin-bottom:12px; font-size:13px; color:var(--text-muted);">
-        <strong style="color:var(--primary-light);"><i class="fa-solid fa-shield-halved"></i> Zero-Server ImageKit Architecture:</strong><br>
-        Your <code>publicKey</code> and <code>urlEndpoint</code> are public identifiers. Your <code>privateKey</code> is stored strictly in your browser's local storage (<code>localStorage</code>) to sign uploads locally without needing any backend server. It is NEVER pushed to GitHub.
-      </div>
-      <div class="form-group full-width">
-        <label class="form-label">ImageKit Public Key (e.g. public_xxxx...)</label>
-        <input type="text" class="form-control" id="ikPubKeyInput" value="${currentPub}" placeholder="public_...">
-      </div>
-      <div class="form-group full-width">
-        <label class="form-label">ImageKit URL Endpoint (e.g. https://ik.imagekit.io/your_id/)</label>
-        <input type="text" class="form-control" id="ikEndpointInput" value="${currentEndpoint}" placeholder="https://ik.imagekit.io/your_id/">
-      </div>
-      <div class="form-group full-width">
-        <label class="form-label">ImageKit Private Key (starts with private_...)</label>
-        <input type="password" class="form-control" id="ikPrivKeyInput" value="${currentPriv}" placeholder="private_...">
-        <small style="color:var(--text-muted);">Stored only on this device/browser for HMAC-SHA1 upload signing.</small>
-      </div>
-    `;
-
-    const saveBtn = document.getElementById('crudSaveBtn');
-    saveBtn.textContent = 'Save ImageKit Config';
-    saveBtn.onclick = () => {
-      const pub = document.getElementById('ikPubKeyInput').value.trim();
-      const endpoint = document.getElementById('ikEndpointInput').value.trim();
-      const priv = document.getElementById('ikPrivKeyInput').value.trim();
-
-      if (pub && endpoint) {
-        const cfg = { publicKey: pub, urlEndpoint: endpoint };
-        localStorage.setItem('rhd_imagekit_config', JSON.stringify(cfg));
-        window.IMAGEKIT_CONFIG = cfg;
-      }
-      if (priv && typeof ImageKitService !== 'undefined') {
-        ImageKitService.setPrivateKey(priv);
-      }
-      showToast('ImageKit settings saved successfully!', 'success');
-      modalBackdrop.classList.remove('active');
-      handleRouting();
-    };
-  }
-
   return {
     init,
     openMediaPicker,
@@ -1525,7 +1548,6 @@ const App = (() => {
     showMediaDetailModal,
     deleteMediaFile,
     seedCloudData,
-    openImageKitSettingsModal,
   };
 })();
 
