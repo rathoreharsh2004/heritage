@@ -219,6 +219,7 @@ const App = (() => {
             Secure Login <i class="fa-solid fa-shield-halved"></i>
           </button>
         </form>
+        <button type="button" class="btn" id="forgotPasswordBtn" style="margin-top:12px;">Forgot Password?</button>
         <div style="margin-top:24px; padding-top:14px; border-top:1px solid var(--border-color); font-size:12px; color:var(--text-muted); display:flex; justify-content:space-between; align-items:center;">
           <span>
             ${isConnected
@@ -247,11 +248,23 @@ const App = (() => {
       });
     }
 
+    document.getElementById('forgotPasswordBtn').addEventListener('click', async (e) => {
+      if (!emailInput.reportValidity()) return;
+      e.currentTarget.disabled = true;
+      const button = e.currentTarget;
+      try {
+        await Auth.sendPasswordReset(emailInput.value);
+        showToast('If eligible, a password reset email will arrive shortly.', 'success');
+      } catch (err) {
+        showToast('Unable to send reset request. Please try again later.', 'danger');
+      } finally { button.disabled = false; }
+    });
+
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const email = (fd.get('email') || '').trim();
-      const password = (fd.get('password') || '').trim();
+      const password = (fd.get('password') || '');
       const btn = e.target.querySelector('button[type="submit"]');
       btn.disabled = true;
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Authenticating...';
@@ -433,6 +446,55 @@ const App = (() => {
   // ─────────────────────────────────────────────────────────────
   // 3. WEBSITE SETTINGS VIEW
   // ─────────────────────────────────────────────────────────────
+  function renderAccountSecurity(container) {
+    container.innerHTML = `
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">Account & Security</h3></div>
+        <p>Signed in as <strong id="securityEmail"></strong></p>
+        <form id="securityPasswordForm">
+          <h3>Change Password</h3>
+          <div class="form-group"><label class="form-label" for="securityCurrent">Current password</label><input class="form-control" id="securityCurrent" name="current" type="password" autocomplete="current-password" required></div>
+          <div class="form-group"><label class="form-label" for="securityNew">New password</label><input class="form-control" id="securityNew" name="next" type="password" autocomplete="new-password" minlength="12" required></div>
+          <div class="form-group"><label class="form-label" for="securityConfirm">Confirm new password</label><input class="form-control" id="securityConfirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required></div>
+          <button class="btn btn-primary" type="submit">Update Password</button>
+        </form>
+      </div>
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">Change Email ID</h3></div>
+        <p>Your current email remains active until you verify the new address.</p>
+        <form id="securityEmailForm">
+          <div class="form-group"><label class="form-label" for="securityNextEmail">New email</label><input class="form-control" id="securityNextEmail" name="email" type="email" autocomplete="email" required></div>
+          <div class="form-group"><label class="form-label" for="securityEmailPassword">Current password</label><input class="form-control" id="securityEmailPassword" name="current" type="password" autocomplete="current-password" required></div>
+          <button class="btn btn-primary" type="submit">Send Verification Link</button>
+        </form>
+      </div>`;
+    container.querySelector('#securityEmail').textContent = Auth.getUser()?.email || '';
+    function bind(id, action, message) {
+      const form = container.querySelector(id);
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const button = form.querySelector('button');
+        button.disabled = true;
+        try {
+          await action(new FormData(form));
+          showToast(message, 'success');
+        } catch (err) {
+          showToast(err.message || 'Account update failed.', 'danger');
+        } finally {
+          form.reset();
+          button.disabled = false;
+        }
+      });
+    }
+    bind('#securityPasswordForm', async data => {
+      if (data.get('next') !== data.get('confirm')) throw new Error('Passwords do not match.');
+      await Auth.changePassword(data.get('next'), data.get('current'));
+    }, 'Password updated successfully.');
+    bind('#securityEmailForm', async data => {
+      await Auth.requestEmailChange(data.get('current'), data.get('email'));
+    }, 'Verification sent to your new email. Verify it before signing in again.');
+  }
+
   async function renderSettings(container) {
     const s = (await Database.getSettings()) || {};
 
@@ -1544,6 +1606,7 @@ const App = (() => {
   async function init() {
     registerRoute('dashboard', renderDashboard);
     registerRoute('settings', renderSettings);
+    registerRoute('security', renderAccountSecurity);
     registerRoute('sections', renderSections);
     registerRoute('enquiries', renderEnquiries);
     registerRoute('media', renderMediaLibrary);
