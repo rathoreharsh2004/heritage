@@ -24,6 +24,7 @@ test('Worker authenticates Firebase tokens and protects signed upload and deleti
     MEDIA_RATE: { limit: async () => ({ success: true }) },
   };
   let path = '/heritage/cover.png';
+  let deliveryEndpoint = env.IMAGEKIT_URL_ENDPOINT;
   let deleted = false;
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
@@ -38,7 +39,7 @@ test('Worker authenticates Firebase tokens and protects signed upload and deleti
       return new Response(null, { status: 204 });
     }
     return Response.json({
-      fileId: id, filePath: path, url: env.IMAGEKIT_URL_ENDPOINT + path, name: 'cover.png',
+      fileId: id, filePath: path, url: deliveryEndpoint + path, name: 'cover.png',
     });
   };
   const send = (path, method = 'GET', accessToken = null, body = undefined, requestOrigin = origin, bindings = env) =>
@@ -85,6 +86,7 @@ test('Worker authenticates Firebase tokens and protects signed upload and deleti
   assert.equal((await send('/media/' + id, 'DELETE', token())).status, 409);
   assert.equal(deleted, false);
   path = '/heritage/worker-qa-v1/672d1457-ee97-4c2b-99f4-f80d3da75e59-test.png';
+  deliveryEndpoint = 'https://ik.imagekit.io/another-endpoint';
   assert.equal((await send('/media/' + id, 'DELETE', token())).status, 204);
   assert.equal(deleted, true);
 });

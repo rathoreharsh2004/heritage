@@ -115,7 +115,7 @@ async function provider(env, path, method = 'GET') {
     method,
     headers: { Authorization: 'Basic ' + btoa(env.IMAGEKIT_PRIVATE_KEY + ':') },
     signal: AbortSignal.timeout(10000),
-    redirect: 'error',
+    redirect: 'manual',
   });
   if (response.status === 404) throw new HttpError(404, 'The ImageKit asset was not found.');
   if (response.status === 429) throw new HttpError(429, 'ImageKit is rate limiting requests. Try again later.');
@@ -123,11 +123,15 @@ async function provider(env, path, method = 'GET') {
   return response;
 }
 
-async function metadata(env, id) {
+async function metadata(env, id, deleting) {
   const asset = await (await provider(env, '/' + id + '/details')).json();
-  if (asset.fileId !== id || typeof asset.filePath !== 'string' || !asset.filePath.startsWith('/heritage/') ||
-      typeof asset.url !== 'string' || !asset.url.startsWith(env.IMAGEKIT_URL_ENDPOINT + '/')) {
+  if (asset.fileId !== id || typeof asset.filePath !== 'string' || !asset.filePath.startsWith('/heritage/')) {
     throw new HttpError(404, 'The Heritage asset was not found.');
+  }
+  if (!deleting && (typeof asset.url !== 'string' || !asset.url.startsWith(env.IMAGEKIT_URL_ENDPOINT + '/'))) {
+    const url = new URL(asset.url);
+    console.warn('ImageKit delivery endpoint differs from configuration', url.origin, url.pathname.split('/')[1]);
+    throw new HttpError(409, 'ImageKit returned a different delivery endpoint.');
   }
   return asset;
 }
@@ -157,7 +161,7 @@ export default {
       if (!(await env.MEDIA_RATE.limit({ key: 'uid:' + uid })).success) throw new HttpError(429, 'Too many requests. Try again shortly.');
       if (!env.IMAGEKIT_PRIVATE_KEY) throw new HttpError(503, 'ImageKit credentials have not been configured.');
       if (signing) return json(await signUpload(request, env));
-      const item = await metadata(env, asset[1]);
+      const item = await metadata(env, asset[1], request.method === 'DELETE');
       if (request.method === 'GET') {
         const { fileId, name, url, filePath, size, width, height, fileType, thumbnailUrl } = item;
         return json({ fileId, name, url, filePath, size, width, height, fileType, thumbnailUrl });
@@ -167,6 +171,7 @@ export default {
       await provider(env, '/' + asset[1], 'DELETE');
       return new Response(null, { status: 204, headers });
     } catch (error) {
+      if (!(error instanceof HttpError)) console.warn('Media operation failed', request.method, error?.name || 'Error');
       return error instanceof HttpError ? json({ error: error.message }, error.status) :
         json({ error: 'The media service is temporarily unavailable. Try again shortly.' }, 503);
     }
