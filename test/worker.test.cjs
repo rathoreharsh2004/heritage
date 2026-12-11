@@ -73,7 +73,8 @@ test('Worker authenticates Firebase tokens and protects signed upload and deleti
     const signed = JSON.parse(Buffer.from(body, 'base64url'));
     assert.equal(signed.fileName, result.fields.fileName);
     assert.equal(signed.folder, '/heritage');
-    assert.equal(signed.overwriteFile, false);
+    assert.equal(signed.useUniqueFileName, 'false');
+    assert.equal(signed.overwriteFile, 'false');
     assert.equal(signed.exp - signed.iat, 120);
     assert.match(signed.checks, /file.mime/);
     assert.equal(signature, createHmac('sha256', env.IMAGEKIT_PRIVATE_KEY).update(header + '.' + body).digest('base64url'));

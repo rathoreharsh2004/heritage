@@ -102,7 +102,9 @@ async function signUpload(request, env) {
   };
   const now = Math.floor(Date.now() / 1000);
   const header = { alg: 'HS256', typ: 'JWT', kid: env.IMAGEKIT_PUBLIC_KEY };
-  const value = [header, { ...fields, iat: now, exp: now + 120 }].map(value => encode(encoder.encode(JSON.stringify(value)))).join('.');
+  // ImageKit matches the exact multipart field names and their string values.
+  const payload = Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, String(value)]));
+  const value = [header, { ...payload, iat: now, exp: now + 120 }].map(value => encode(encoder.encode(JSON.stringify(value)))).join('.');
   const key = await crypto.subtle.importKey('raw', encoder.encode(env.IMAGEKIT_PRIVATE_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(value));
   return { fields, token: value + '.' + encode(new Uint8Array(signature)) };
