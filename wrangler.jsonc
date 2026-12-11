@@ -5,7 +5,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "vars": {
-    "IMAGEKIT_PUBLIC_KEY": "public_+xZdFV8dpo9prFNP0WYVXB7alEo=",
+    "IMAGEKIT_PUBLIC_KEY": "public_tRgEl4WuvouXXGl/BQmVESvtCD0=",
     "IMAGEKIT_URL_ENDPOINT": "https://ik.imagekit.io/kfzv6ulve"
   },
   "ratelimits": [
