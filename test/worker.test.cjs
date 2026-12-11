@@ -76,7 +76,7 @@ test('Worker authenticates Firebase tokens and protects signed upload and deleti
     assert.equal(signed.useUniqueFileName, 'false');
     assert.equal(signed.overwriteFile, 'false');
     assert.equal(signed.exp - signed.iat, 120);
-    assert.match(signed.checks, /file.mime/);
+    assert.equal(signed.checks, `"file.mime" IN ["${media.type}"] AND "file.size" <= ${media.type.startsWith('video/') ? 100000000 : 25000000}`);
     assert.equal(signature, createHmac('sha256', env.IMAGEKIT_PRIVATE_KEY).update(header + '.' + body).digest('base64url'));
     assert.equal(JSON.stringify(result).includes(env.IMAGEKIT_PRIVATE_KEY), false);
   }

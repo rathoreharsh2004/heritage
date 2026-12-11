@@ -98,7 +98,7 @@ async function signUpload(request, env) {
     folder: temporary ? '/heritage/worker-qa-v1' : '/heritage',
     useUniqueFileName: false,
     overwriteFile: false,
-    checks: '"file.mime" IN ["' + file.type + '"] AND "file.size" <= "' + (maxMB * 1000000),
+    checks: `"file.mime" IN ["${file.type}"] AND "file.size" <= ${maxMB * 1000000}`,
   };
   const now = Math.floor(Date.now() / 1000);
   const header = { alg: 'HS256', typ: 'JWT', kid: env.IMAGEKIT_PUBLIC_KEY };
