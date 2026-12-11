@@ -1,6 +1,5 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
-const { createHmac } = require('node:crypto');
 const { runInNewContext } = require('node:vm');
 const test = require('node:test');
 
@@ -24,6 +23,8 @@ test('admin login requires a trusted Firebase identity', async () => {
   const auth = load('admin/js/auth.js', 'Auth', {
     Database: { isConfigured: () => true },
     firebase: { auth: () => firebaseAuth },
+    window: { location: {}, dispatchEvent() {} },
+    Event,
   });
   await assert.rejects(auth.login(user.email, 'password'), /administrator access/);
   assert.equal(firebaseAuth.currentUser, null);
@@ -33,59 +34,45 @@ test('admin login requires a trusted Firebase identity', async () => {
   await auth.login(user.email, 'password');
   assert.equal(auth.getUser().uid, user.uid);
   assert.equal(auth.isAuthenticated(), true);
+  await auth.logout();
+  assert.equal(auth.isAuthenticated(), false);
 });
 
-test('the ImageKit signer checks Firebase roles and emits a short-lived signature', () => {
-  class HttpsError extends Error {
-    constructor(code, message) {
-      super(message);
-      this.code = code;
-    }
-  }
-  const modules = {
-    'node:crypto': { createHmac, randomUUID: () => 'test-token' },
-    'firebase-functions/v2/https': { HttpsError, onCall: (options, handler) => handler },
-    'firebase-functions/params': { defineSecret: () => ({ value: () => 'test-key' }) },
+test('an upload retries metadata persistence without sending a duplicate file', async () => {
+  let uploads = 0;
+  let saves = 0;
+  const id = '1234567890abcdef12345678';
+  const db = {
+    collection(name) {
+      if (name === 'auditLogs') return { add: async () => {} };
+      assert.equal(name, 'media');
+      return { doc(key) {
+        assert.equal(key, id);
+        return { id, set: async (record, options) => {
+          assert.equal(record.fileId, id);
+          assert.equal(options.merge, true);
+          if (++saves === 1) throw new Error('Firestore unavailable');
+        } };
+      } };
+    },
   };
-  const sign = load('functions/index.js', 'exports.signImageKitUpload', {
-    exports: {},
-    require: name => modules[name],
-  });
-  assert.throws(() => sign({}), { code: 'unauthenticated' });
-  assert.throws(() => sign({ auth: { uid: 'ordinary-user', token: {} } }), { code: 'permission-denied' });
-  const result = sign({ auth: { uid: 'test-admin', token: { admin: true } } });
-  assert.ok(result.expire - Math.floor(Date.now() / 1000) <= 120);
-  assert.equal(result.signature, createHmac('sha1', 'test-key').update(result.token + result.expire).digest('hex'));
-});
-
-test('ImageKit uploads carry only public credentials and a file', async () => {
-  let fields;
-  const removed = [];
-  const service = load('js/imagekit-service.js', 'ImageKitService', {
-    localStorage: { removeItem: key => removed.push(key) },
-    window: { IMAGEKIT_CONFIG: { publicKey: 'public_test' } },
+  const database = load('js/database.js', 'Database', {
+    window: { FIREBASE_CONFIG: { projectId: 'test', apiKey: 'public-config' } },
     firebase: {
-      functions() {},
-      app: () => ({
-        functions: region => {
-          assert.equal(region, 'asia-south1');
-          return { httpsCallable: () => async () => ({ data: { token: 'once', expire: 42, signature: 'signed' } }) };
-        },
-      }),
+      apps: [{}],
+      firestore: Object.assign(() => db, { FieldValue: { serverTimestamp: () => 'now' } }),
+      auth: () => ({ currentUser: { uid: 'admin' } }),
     },
-    FormData,
-    fetch: async (url, options) => {
-      assert.equal(url, 'https://upload.imagekit.io/api/v1/files/upload');
-      fields = Object.fromEntries(options.body);
-      return { ok: true, json: async () => ({ fileId: 'asset', url: 'https://ik.imagekit.io/test/image.png' }) };
+    ImageKitService: {
+      uploadFile: async () => { uploads++; return id; },
+      metadata: async () => ({ fileId: id, url: 'https://ik.imagekit.io/test/image.png' }),
     },
+    localStorage: { getItem() {}, setItem() {}, removeItem() {} },
+    console: { log() {}, warn() {} },
   });
-  await assert.rejects(service.uploadFile(new File(['text'], 'notes.txt', { type: 'text/plain' })), /Choose a/);
-  const result = await service.uploadFile(new File(['image'], 'name with spaces.png', { type: 'image/png' }));
-  assert.equal(result.fileId, 'asset');
-  assert.equal(fields.fileName, 'name_with_spaces.png');
-  assert.equal(fields.signature, 'signed');
-  assert.equal(fields.folder, '/heritage');
-  assert.deepEqual(Object.keys(fields).sort(), ['expire', 'file', 'fileName', 'folder', 'publicKey', 'signature', 'token', 'useUniqueFileName']);
-  assert.ok(removed.includes('rhd_ik_private_key'));
+  const file = new File(['image'], 'image.png', { type: 'image/png' });
+  await assert.rejects(database.uploadMedia(file), /Firestore unavailable/);
+  assert.equal((await database.uploadMedia(file)).id, id);
+  assert.equal(uploads, 1);
+  assert.equal(saves, 2);
 });

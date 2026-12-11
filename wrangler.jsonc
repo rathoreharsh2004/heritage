@@ -1,0 +1,21 @@
+{
+  "name": "heritage-media",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-12-11",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "IMAGEKIT_PUBLIC_KEY": "public_+xZdFV8dpo9prFNP0WYVXB7alEo=",
+    "IMAGEKIT_URL_ENDPOINT": "https://ik.imagekit.io/kfzv6ulve"
+  },
+  "ratelimits": [
+    {
+      "name": "MEDIA_RATE",
+      "namespace_id": "74081",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    }
+  ]
+}

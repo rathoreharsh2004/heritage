@@ -92,6 +92,27 @@ const App = (() => {
     }
   }
 
+  async function uploadWithProgress(input, file, altText = '') {
+    input.disabled = true;
+    const status = document.createElement('span');
+    status.setAttribute('role', 'status');
+    status.textContent = 'Preparing upload…';
+    const progress = document.createElement('progress');
+    progress.max = 100;
+    progress.setAttribute('aria-label', 'Media upload progress');
+    input.parentElement.append(status, progress);
+    try {
+      return await Database.uploadMedia(file, 'general', altText, percent => {
+        progress.value = percent;
+        status.textContent = percent === 100 ? 'Verifying and saving media…' : 'Uploading ' + percent + '%';
+      });
+    } finally {
+      status.remove();
+      progress.remove();
+      input.disabled = false;
+    }
+  }
+
   async function handleModalMediaUpload(input) {
     const file = input.files[0];
     if (!file) return;
@@ -100,7 +121,7 @@ const App = (() => {
     try {
       if (mediaPickerType && !file.type.startsWith(mediaPickerType + '/')) throw new Error('Choose an appropriate ' + mediaPickerType + ' file.');
       const selected = activeMediaCallback;
-      const item = await Database.uploadMedia(file);
+      const item = await uploadWithProgress(input, file);
       if (selected && selected === activeMediaCallback) {
         selected(item.url, item.url);
         closeMediaPicker();
@@ -1288,7 +1309,7 @@ const App = (() => {
   // 8. CLOUD MEDIA LIBRARY (ImageKit CDN)
   // ─────────────────────────────────────────────────────────────
   async function renderMediaLibrary(container) {
-    const isIkConfigured = typeof ImageKitService !== 'undefined' && ImageKitService.isConfigured();
+    const isIkConfigured = await ImageKitService.isReady();
 
     container.innerHTML = `
       <div class="card">
@@ -1305,7 +1326,7 @@ const App = (() => {
           </div>
           <div style="display:flex; gap:10px;">
             <input type="file" id="mediaUploadInput" style="display:none;" onchange="App.handleMediaUpload(this)">
-            <button class="btn btn-primary btn-sm" onclick="document.getElementById('mediaUploadInput').click()">
+            <button class="btn btn-primary btn-sm" ${isIkConfigured ? '' : 'disabled'} onclick="document.getElementById('mediaUploadInput').click()">
               <i class="fa-solid fa-cloud-arrow-up"></i> Upload Media
             </button>
           </div>
@@ -1384,7 +1405,7 @@ const App = (() => {
 
     showToast(`Uploading ${file.name}...`, 'info');
     try {
-      await Database.uploadMedia(file, 'general', file.name.split('.')[0]);
+      await uploadWithProgress(input, file, file.name.replace(/\.[^.]+$/, ''));
       showToast('Media uploaded successfully!', 'success');
       loadMediaLibraryItems();
     } catch (err) {
@@ -1420,7 +1441,7 @@ const App = (() => {
           <label class="form-label">Media URL</label>
           <div style="display:flex; gap:8px;">
             <input type="text" class="form-control" id="mediaUrlVal" value="${escapeHtml(displayUrl)}" readonly>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('mediaUrlVal').value); showToast('URL copied to clipboard!', 'success');">Copy</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="copyMediaUrl">Copy</button>
           </div>
         </div>
         <div class="form-group">
@@ -1435,6 +1456,12 @@ const App = (() => {
       </div>
     `;
 
+    document.getElementById('copyMediaUrl').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(document.getElementById('mediaUrlVal').value);
+        showToast('URL copied to clipboard!', 'success');
+      } catch (error) { showToast(error.message, 'danger'); }
+    };
     const saveBtn = document.getElementById('crudSaveBtn');
     saveBtn.textContent = 'Save Metadata';
     saveBtn.onclick = async () => {

@@ -365,9 +365,17 @@ const Database = (() => {
     return list;
   }
 
-  async function uploadMedia(file, category = 'general', altText = '') {
+  const pendingUploads = new Map();
+
+  async function uploadMedia(file, category = 'general', altText = '', progress) {
     if (!db || !auth?.currentUser) throw new Error('Sign in to upload media.');
-    const result = await ImageKitService.uploadFile(file);
+    const uploadKey = JSON.stringify([auth.currentUser.uid, file.name, file.type, file.size, file.lastModified]);
+    let assetId = pendingUploads.get(uploadKey);
+    if (!assetId) {
+      assetId = await ImageKitService.uploadFile(file, progress);
+      pendingUploads.set(uploadKey, assetId);
+    }
+    const result = await ImageKitService.metadata(assetId);
     const mediaDoc = {
       filename: result.name || file.name,
       originalName: file.name,
@@ -381,7 +389,9 @@ const Database = (() => {
       provider: 'imagekit',
       createdAt: firebase.firestore.FieldValue.serverTimestamp(),
     };
-    const ref = await db.collection('media').add(mediaDoc);
+    const ref = db.collection('media').doc(assetId);
+    await ref.set(mediaDoc, { merge: true });
+    pendingUploads.delete(uploadKey);
     await addAuditLog('Upload', 'Media', 'Uploaded ' + mediaDoc.filename);
     return { ...mediaDoc, id: ref.id, _id: ref.id };
   }

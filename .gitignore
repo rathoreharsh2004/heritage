@@ -22,3 +22,6 @@ Thumbs.db
 # Agent tooling / skills
 .agents/
 skills-lock.json
+.dev.vars
+.dev.vars.*
+.wrangler/

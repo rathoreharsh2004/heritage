@@ -22,7 +22,7 @@ createServer(async (request, response) => {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     let filename = resolve(root, '.' + pathname.replaceAll('\\', '/'));
     const parts = relative(root, filename).split(sep);
-    if (parts.some(part => part.startsWith('.') || ['functions', 'scripts', 'test', 'node_modules'].includes(part))) {
+    if (parts.some(part => part.startsWith('.') || ['functions', 'worker', 'scripts', 'test', 'node_modules'].includes(part))) {
       response.writeHead(404).end();
       return;
     }
