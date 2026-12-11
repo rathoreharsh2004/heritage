@@ -55,9 +55,28 @@ const Auth = (() => {
     window.dispatchEvent(new Event('hashchange'));
   }
 
-  async function changePassword(password) {
+  async function reauthenticate(currentPassword) {
+    if (!isAuthenticated()) throw new Error('Sign in to manage your account.');
+    const user = service().currentUser;
+    await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(user.email, currentPassword));
+    return user;
+  }
+
+  async function requestEmailChange(currentPassword, newEmail) {
+    const user = await reauthenticate(currentPassword);
+    const { claims } = await user.getIdTokenResult(true);
+    if (user.uid !== adminUid && claims.admin !== true && claims.role !== 'admin') {
+      throw new Error('Contact the principal administrator before changing this email.');
+    }
+    if (typeof user.verifyBeforeUpdateEmail !== 'function') throw new Error('Verified email change is unavailable.');
+    await user.verifyBeforeUpdateEmail(newEmail.trim());
+    return true;
+  }
+
+  async function changePassword(password, currentPassword) {
     if (!isAuthenticated()) throw new Error('Sign in to change your password.');
-    await service().currentUser.updatePassword(password);
+    const user = await reauthenticate(currentPassword);
+    await user.updatePassword(password);
     return true;
   }
 
@@ -72,5 +91,5 @@ const Auth = (() => {
     return !!profile && service()?.currentUser?.uid === profile.uid;
   }
 
-  return { getUser: () => isAuthenticated() ? profile : null, isAuthenticated, login, logout, checkSession, changePassword, sendPasswordReset };
+  return { getUser: () => isAuthenticated() ? profile : null, isAuthenticated, login, logout, checkSession, changePassword, requestEmailChange, sendPasswordReset };
 })();
